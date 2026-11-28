@@ -66,7 +66,7 @@ footer{border-top:1px solid #252832;margin-top:55px;padding-top:20px;color:#666e
     <input id="url" placeholder="Paste YouTube or Twitch link">
     <div class="options"><span>YouTube</span><span>Twitch</span><span>Direct video</span></div>
     <label class="check"><input type="checkbox" id="rights"> I own this content or have permission to use it.</label>
-    <button class="primary" onclick="analyze()">ANALYZE VIDEO →</button>
+    <button class="primary" id="analyzeButton" onclick="analyze()">ANALYZE VIDEO →</button>
     <div class="result" id="sourceResult"></div>
     <p class="note">The processing engine is not connected yet. This interface does not download or process videos at this stage.</p>
    </div>
@@ -127,25 +127,71 @@ footer{border-top:1px solid #252832;margin-top:55px;padding-top:20px;color:#666e
  <footer><span>CLIPFORGE AI · BETA</span><span>BUILT FOR CREATORS</span></footer>
 </main>
 <script>
-function show(page,button){
- ['studio','queue','library'].forEach(id=>document.getElementById(id).style.display=id===page?'block':'none');
- document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
- button.classList.add('active');
+const API_URL = "https://solitary-butterfly-7f69.nbarot224459.workers.dev/";
+
+async function analyze() {
+    const url = document.getElementById('url').value.trim();
+    const box = document.getElementById('sourceResult');
+    const button = document.getElementById('analyzeButton');
+
+    box.style.display = 'block';
+
+    if (!url) {
+        box.textContent = 'Please enter a YouTube link.';
+        return;
+    }
+
+    if (!document.getElementById('rights').checked) {
+        box.textContent = 'Please confirm you have permission to use this content.';
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = 'ANALYZING...';
+    box.textContent = 'Connecting to YouTube...';
+
+    try {
+        const response = await fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || 'Video lookup failed.');
+        }
+
+        const video = data.video;
+
+        box.innerHTML = '';
+
+        const heading = document.createElement('strong');
+        heading.textContent = 'VIDEO FOUND';
+
+        const details = document.createElement('p');
+        details.textContent =
+            video.title + ' | ' +
+            video.channel + ' | ' +
+            video.duration + ' | ' +
+            Number(video.views).toLocaleString() + ' views';
+
+        const note = document.createElement('p');
+        note.textContent =
+            'YouTube information retrieved. Actual AI clip processing is the next development stage.';
+
+        box.append(heading, details, note);
+
+    } catch (error) {
+        box.textContent = error.message;
+    } finally {
+        button.disabled = false;
+        button.textContent = 'ANALYZE VIDEO →';
+    }
 }
-function analyze(){
- const url=document.getElementById('url').value.trim();
- const box=document.getElementById('sourceResult');
- box.style.display='block';
- if(!/^https?:\/\/.+/i.test(url)){box.textContent='Please enter a valid video link.';return;}
- if(!document.getElementById('rights').checked){box.textContent='Please confirm you have permission to use this content.';return;}
- box.textContent='Source saved for setup. The video analysis backend still needs to be connected. No video has been processed.';
-}
-function createIdea(){
- const idea=document.getElementById('idea').value.trim();
- const box=document.getElementById('ideaResult');
- box.style.display='block';
- box.textContent=idea.length<10?'Please describe your idea in more detail.':'Idea prepared in this session. Connect a video-generation provider to create the actual video.';
+
+function createIdea() {
+    alert('AI idea generation is coming soon.');
 }
 </script>
-</body>
-</html>
