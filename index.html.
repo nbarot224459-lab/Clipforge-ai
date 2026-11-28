@@ -1,0 +1,151 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#090a0e">
+<title>CLIPFORGE AI</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090a0e;color:#f5f5f5;font-family:Arial,sans-serif}
+header{height:70px;border-bottom:1px solid #252832;display:flex;align-items:center;justify-content:space-between;padding:0 6%}
+.logo{font-weight:900;letter-spacing:3px;font-size:17px}
+.logo span{color:#c7ff62}
+.status{font-size:10px;color:#c7ff62;letter-spacing:1px}
+main{max-width:1050px;margin:auto;padding:55px 22px}
+.tag{color:#c7ff62;font-size:10px;letter-spacing:3px}
+h1{font-size:clamp(38px,8vw,65px);line-height:1.05;letter-spacing:-3px;margin:18px 0}
+h1 span{color:#c7ff62}
+.sub{color:#9297a3;font-size:14px;line-height:1.7}
+.grid{display:grid;grid-template-columns:1.2fr .8fr;gap:16px;margin-top:38px}
+.panel{background:#12151d;border:1px solid #292e39;border-radius:13px;padding:24px}
+h2{font-size:17px;margin:8px 0 24px}
+label{display:block;color:#a5aab5;font-size:10px;letter-spacing:1px;margin:19px 0 9px}
+input,select,textarea{width:100%;background:#090b10;border:1px solid #343a47;border-radius:7px;padding:14px;color:white;font-size:13px;outline:none}
+textarea{resize:vertical;min-height:90px}
+button{cursor:pointer}
+.primary{width:100%;margin-top:20px;background:#c7ff62;color:#10130b;border:0;border-radius:7px;padding:15px;font-weight:800;letter-spacing:1px}
+.secondary{background:#202530;border:1px solid #3b4250;color:white;border-radius:7px;padding:12px 16px}
+.note{color:#747c8a;font-size:11px;line-height:1.6;margin-top:15px}
+.options{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+.options span{font-size:10px;color:#aab0bb;border:1px solid #343a47;border-radius:5px;padding:7px}
+.check{display:flex;align-items:flex-start;gap:9px;color:#aab0bb;font-size:11px;line-height:1.5;margin-top:18px}
+.check input{width:auto;margin-top:2px;accent-color:#c7ff62}
+.full{margin-top:16px}
+.result{display:none;margin-top:18px;padding:14px;border:1px solid #454d5b;border-radius:7px;color:#c7ff62;font-size:12px;line-height:1.6}
+nav{display:flex;gap:10px;flex-wrap:wrap;margin:35px 0 20px}
+nav button{background:transparent;color:#aab0bb;border:1px solid #343a47;border-radius:6px;padding:10px 14px;font-size:11px}
+nav button.active{color:#c7ff62;border-color:#c7ff62}
+footer{border-top:1px solid #252832;margin-top:55px;padding-top:20px;color:#666e7b;font-size:9px;letter-spacing:2px;display:flex;justify-content:space-between}
+@media(max-width:700px){.grid{grid-template-columns:1fr}main{padding-top:40px}.panel{padding:19px}h1{letter-spacing:-2px}footer{gap:12px;flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo">CLIPFORGE<span> AI</span></div>
+ <div class="status">● PERSONAL WORKSPACE</div>
+</header>
+<main>
+ <div class="tag">YOUR AI CREATOR STUDIO</div>
+ <h1>Find the moment.<br><span>Forge the clip.</span></h1>
+ <p class="sub">Your personal workspace for discovering highlights and creating short-form videos.</p>
+
+ <nav>
+  <button class="active" onclick="show('studio',this)">Studio</button>
+  <button onclick="show('queue',this)">Processing queue</button>
+  <button onclick="show('library',this)">Clip library</button>
+ </nav>
+
+ <section id="studio">
+  <div class="grid">
+   <div class="panel">
+    <div class="tag">01 / VIDEO SOURCE</div>
+    <h2>Import a video</h2>
+    <label>VIDEO LINK</label>
+    <input id="url" placeholder="Paste YouTube or Twitch link">
+    <div class="options"><span>YouTube</span><span>Twitch</span><span>Direct video</span></div>
+    <label class="check"><input type="checkbox" id="rights"> I own this content or have permission to use it.</label>
+    <button class="primary" onclick="analyze()">ANALYZE VIDEO →</button>
+    <div class="result" id="sourceResult"></div>
+    <p class="note">The processing engine is not connected yet. This interface does not download or process videos at this stage.</p>
+   </div>
+
+   <div class="panel">
+    <div class="tag">02 / CLIP SETTINGS</div>
+    <h2>Choose your output</h2>
+    <label>HIGHLIGHT TYPE</label>
+    <select id="style">
+     <option>Best moments</option>
+     <option>Funny moments</option>
+     <option>Gaming highlights</option>
+     <option>Educational moments</option>
+     <option>High-energy moments</option>
+    </select>
+    <label>CLIP LENGTH</label>
+    <select id="duration">
+     <option>30 seconds</option>
+     <option selected>45 seconds</option>
+     <option>60 seconds</option>
+     <option>90 seconds</option>
+    </select>
+    <label>VIDEO FORMAT</label>
+    <select id="format">
+     <option>Vertical 9:16</option>
+     <option>Square 1:1</option>
+     <option>Landscape 16:9</option>
+    </select>
+   </div>
+  </div>
+
+  <div class="panel full">
+   <div class="tag">03 / ORIGINAL VIDEO CREATION</div>
+   <h2>Build from an idea</h2>
+   <textarea id="idea" placeholder="Describe the video you want to create..."></textarea>
+   <button class="primary" onclick="createIdea()">PREPARE VIDEO IDEA →</button>
+   <div class="result" id="ideaResult"></div>
+   <p class="note">AI video generation will require a connected generation service.</p>
+  </div>
+ </section>
+
+ <section id="queue" style="display:none">
+  <div class="panel">
+   <div class="tag">PROCESSING</div>
+   <h2>Your queue</h2>
+   <p class="sub">No active jobs. Submitted jobs will appear here once the processing engine is connected.</p>
+  </div>
+ </section>
+
+ <section id="library" style="display:none">
+  <div class="panel">
+   <div class="tag">YOUR CONTENT</div>
+   <h2>Clip library</h2>
+   <p class="sub">Your finished clips will appear here after video processing is enabled.</p>
+  </div>
+ </section>
+
+ <footer><span>CLIPFORGE AI · BETA</span><span>BUILT FOR CREATORS</span></footer>
+</main>
+<script>
+function show(page,button){
+ ['studio','queue','library'].forEach(id=>document.getElementById(id).style.display=id===page?'block':'none');
+ document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+ button.classList.add('active');
+}
+function analyze(){
+ const url=document.getElementById('url').value.trim();
+ const box=document.getElementById('sourceResult');
+ box.style.display='block';
+ if(!/^https?:\/\/.+/i.test(url)){box.textContent='Please enter a valid video link.';return;}
+ if(!document.getElementById('rights').checked){box.textContent='Please confirm you have permission to use this content.';return;}
+ box.textContent='Source saved for setup. The video analysis backend still needs to be connected. No video has been processed.';
+}
+function createIdea(){
+ const idea=document.getElementById('idea').value.trim();
+ const box=document.getElementById('ideaResult');
+ box.style.display='block';
+ box.textContent=idea.length<10?'Please describe your idea in more detail.':'Idea prepared in this session. Connect a video-generation provider to create the actual video.';
+}
+</script>
+</body>
+</html>
