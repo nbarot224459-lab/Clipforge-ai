@@ -27,9 +27,14 @@
 
 <main>
   <section class="hero">
-    <div class="tag">FREE · AUTOMATIC YOUTUBE CHANNEL</div>
-    <h1>It picks the moment.<br><span>It edits, posts and decides.</span></h1>
-    <p class="sub">Clipforge plans clips from a video, cuts the exact window, writes the title, hook, description and tags, then schedules it on your channel calendar. On full autopilot the AI makes the final call — you can always override it. Free, no account, and your data never leaves this browser.</p>
+    <div class="tag">PRIVATE · FOR YOUR OWN YOUTUBE CHANNEL</div>
+    <h1>Every video has a moment<br><span>worth posting. It finds it.</span></h1>
+    <p class="sub">Paste a link. Clipforge cuts the exact moment, writes the title, hook and description, then puts it on your posting calendar — and on full autopilot it makes the final call for you. Free, and everything stays in this browser.</p>
+    <div class="steps">
+      <div class="step"><b>1</b><span>Paste a video link</span></div>
+      <div class="step"><b>2</b><span>It picks and edits the moments</span></div>
+      <div class="step"><b>3</b><span>It writes the post and schedules it</span></div>
+    </div>
     <div class="stats" id="stats"></div>
   </section>
 
@@ -49,8 +54,9 @@
   <section class="view" id="view-autopilot">
     <div class="grid">
       <div class="panel">
-        <div class="tag">01 / SOURCE</div>
-        <h2>Feed the autopilot</h2>
+        <div class="tag">STEP 1 · ADD A VIDEO</div>
+        <h2>Paste a YouTube link</h2>
+        <p class="sub">That is all it needs. Everything else on this screen is optional — a transcript just makes the moment-picking smarter.</p>
         <label for="sourceInput">YouTube links — one per line</label>
         <textarea id="sourceInput" rows="4" placeholder="https://www.youtube.com/watch?v=..."></textarea>
         <label for="transcriptInput">Transcript or timestamped notes <span class="hint">optional · unlocks real highlight picking</span></label>
@@ -58,25 +64,25 @@
         <label for="durationInput">Duration override <span class="hint">optional · used when the lookup is unavailable</span></label>
         <input id="durationInput" placeholder="12:30">
         <label class="check"><input type="checkbox" id="rightsCheck"> I own this content or have permission to publish clips from it.</label>
-        <button class="primary" id="runAutopilot" type="button" data-act="run">RUN AUTOPILOT →</button>
+        <button class="primary" id="runAutopilot" type="button" data-act="run">MAKE CLIPS FROM IT →</button>
         <div class="result" id="runStatus"></div>
         <button class="ghost" type="button" data-act="live-jump">CLIP A LIVE STREAM →</button>
-        <p class="note">The planner, edit, schedule and decision run locally. Posting happens through the publisher you connect in Settings — nothing is uploaded until then.</p>
+        <p class="note">It plans, edits and schedules in this browser. Nothing is uploaded until you connect your YouTube channel in Settings.</p>
       </div>
 
       <div class="panel">
-        <div class="tag">02 / CHANNEL BRAIN</div>
-        <h2>What it optimises for</h2>
+        <div class="tag">YOUR SETTINGS</div>
+        <h2>How it picks and decides</h2>
         <div id="brainSummary"></div>
-        <button class="ghost" type="button" data-act="goto" data-view-target="settings">ADJUST THE BRAIN →</button>
-        <p class="note">The brain scores every candidate moment against your content profile, then applies your score and confidence floors before it decides.</p>
+        <button class="ghost" type="button" data-act="goto" data-view-target="settings">CHANGE THESE SETTINGS →</button>
+        <p class="note">Every moment is scored against your content type. It only schedules one that clears your score and confidence bars — or waits for your OK, depending on what you chose.</p>
       </div>
     </div>
 
     <div class="panel" id="livePanel">
-      <div class="tag">03 / LIVE PILOT</div>
-      <h2>Clip a live stream while it is live</h2>
-      <p class="sub">Any creator's live link — yours or theirs. The pilot keeps the stream in front of you and the stream clock running, so when the moment appears one press cuts it: it trims off your reaction time and keeps the last clip-length window. Every live cut is credited to the creator, lands in Editor and Schedule, and goes through the same decision as any other clip.</p>
+      <div class="tag">LIVE STREAM · OPTIONAL</div>
+      <h2>Clip a live stream as it happens</h2>
+      <p class="sub">Any creator's live link. Watch it here and press <b>CUT</b> when the moment appears: it trims off your reaction time, so the clip keeps what you actually saw. Auto-cut can do it on a timer. Every cut is credited to the creator and goes to the Editor and Schedule like any other clip.</p>
 
       <div id="liveIdle">
         <label for="liveUrl">Live stream link</label>
@@ -118,14 +124,14 @@
           <p class="note">Only needed when the player's clock starts at 0:00 on a stream that has been running longer.</p>
         </div>
       </div>
-      <p class="note">The stream cannot be recorded while it is live, so Clipforge keeps the exact timestamps and the post; add the file when the stream's recording is ready (or use YouTube's own clip button on the same moment). The player needs the hosted link, not the downloaded file. Only clip streams you have permission to reuse — the creator is credited in every description.</p>
+      <p class="note">A live stream cannot be recorded while it plays, so Clipforge keeps the exact timestamps and the post — add the file when the recording is ready, or use YouTube's own clip button on the same moment. The player needs the hosted link, not the downloaded file. Only clip streams you may reuse; the creator is credited in every description.</p>
     </div>
 
     <div id="runResults"></div>
 
     <div class="panel">
-      <div class="tag">04 / ORIGINAL VIDEO</div>
-      <h2>Plan a video from an idea</h2>
+      <div class="tag">FROM AN IDEA · OPTIONAL</div>
+      <h2>No video yet? Plan one</h2>
       <textarea id="ideaInput" rows="3" placeholder="A 45 second short about why most people quit at week three..."></textarea>
       <button class="primary" type="button" data-act="plan-idea">BUILD THE PLAN →</button>
       <div class="result" id="ideaStatus"></div>
@@ -135,9 +141,10 @@
 
   <section class="view" id="view-editor" hidden>
     <div class="panel">
-      <div class="tag">EDIT</div>
-      <h2>Clip editor</h2>
-      <label for="editorPick">Clip</label>
+      <div class="tag">EDIT A CLIP</div>
+      <h2>Fix a clip before it posts</h2>
+      <p class="sub">Change the cut, the post text and the exact date and time, then approve or publish it.</p>
+      <label for="editorPick">Which clip</label>
       <select id="editorPick"></select>
       <div id="editorBody"></div>
     </div>
@@ -145,8 +152,8 @@
 
   <section class="view" id="view-schedule" hidden>
     <div class="panel">
-      <div class="tag">SCHEDULE</div>
-      <h2>Publishing schedule</h2>
+      <div class="tag">WHEN CLIPS GO OUT</div>
+      <h2>Your posting schedule</h2>
       <p class="sub" id="scheduleSub"></p>
       <div id="scheduleBody"></div>
     </div>
@@ -159,16 +166,17 @@
 
   <section class="view" id="view-library" hidden>
     <div class="panel">
-      <div class="tag">LIBRARY</div>
-      <h2>Published</h2>
+      <div class="tag">POSTED CLIPS</div>
+      <h2>Everything that went to YouTube</h2>
       <div id="libraryBody"></div>
     </div>
   </section>
 
   <section class="view" id="view-settings" hidden>
     <div class="panel">
-      <div class="tag">CHANNEL</div>
-      <h2>Channel + brain</h2>
+      <div class="tag">YOUR CHANNEL &amp; RULES</div>
+      <h2>What it makes and when it posts</h2>
+      <p class="sub">These rules run in this browser only — nothing leaves it until you connect YouTube below.</p>
       <div class="grid two">
         <div>
           <label for="setName">Channel name</label>
@@ -213,8 +221,8 @@
     </div>
 
     <div class="panel">
-      <div class="tag">CONNECTIONS</div>
-      <h2>Lookup + publisher</h2>
+      <div class="tag">OPTIONAL · ADVANCED</div>
+      <h2>Your own lookup + publisher</h2>
       <label for="setLookup">Video lookup endpoint</label>
       <input id="setLookup" placeholder="https://your-worker.workers.dev/" autocomplete="off">
       <p class="note">Accepts <span class="mono">POST {"url":"..."}</span> and returns <span class="mono">{"video":{"id","title","channel","duration","thumbnail"}}</span>. Used to fetch real titles and durations. If the browser cannot reach it — a different origin, offline, CORS — Clipforge falls back to YouTube's public oEmbed for the title, channel and thumbnail, and asks you for the duration.</p>
@@ -226,7 +234,7 @@
 
     <div class="panel">
       <div class="tag">PRIVACY</div>
-      <h2>Only you</h2>
+      <h2>Lock it with a PIN</h2>
       <p class="sub" id="lockState"></p>
       <div id="lockControls"></div>
     </div>

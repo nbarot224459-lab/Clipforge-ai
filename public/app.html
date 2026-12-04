@@ -276,6 +276,24 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
   .live-frame{max-width:none}
 }
 
+/* How it works strip */
+.steps{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.step{display:flex;align-items:center;gap:9px;border:1px solid #262b35;background:#0e1117;border-radius:9px;padding:9px 12px;font-size:11.5px;color:#b8bec9;line-height:1.4}
+.step b{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#c7ff62;color:#10130b;font-size:10px;font-weight:800;flex:0 0 auto}
+
+/* A little more readable than before */
+label{color:#b4bac5}
+.note{color:#848c9a}
+.muted{color:#98a0ad}
+.hint{color:#7d8593}
+.panel > .sub{margin-bottom:2px}
+
+@media(max-width:860px){
+  .steps{display:grid;gap:7px;margin-top:18px}
+  .step{font-size:12px;padding:9px 11px}
+  .step b{width:19px;height:19px}
+}
+
 </style>
 </head>
 <body>
@@ -291,9 +309,14 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
 
 <main>
   <section class="hero">
-    <div class="tag">FREE · AUTOMATIC YOUTUBE CHANNEL</div>
-    <h1>It picks the moment.<br><span>It edits, posts and decides.</span></h1>
-    <p class="sub">Clipforge plans clips from a video, cuts the exact window, writes the title, hook, description and tags, then schedules it on your channel calendar. On full autopilot the AI makes the final call — you can always override it. Free, no account, and your data never leaves this browser.</p>
+    <div class="tag">PRIVATE · FOR YOUR OWN YOUTUBE CHANNEL</div>
+    <h1>Every video has a moment<br><span>worth posting. It finds it.</span></h1>
+    <p class="sub">Paste a link. Clipforge cuts the exact moment, writes the title, hook and description, then puts it on your posting calendar — and on full autopilot it makes the final call for you. Free, and everything stays in this browser.</p>
+    <div class="steps">
+      <div class="step"><b>1</b><span>Paste a video link</span></div>
+      <div class="step"><b>2</b><span>It picks and edits the moments</span></div>
+      <div class="step"><b>3</b><span>It writes the post and schedules it</span></div>
+    </div>
     <div class="stats" id="stats"></div>
   </section>
 
@@ -313,8 +336,9 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
   <section class="view" id="view-autopilot">
     <div class="grid">
       <div class="panel">
-        <div class="tag">01 / SOURCE</div>
-        <h2>Feed the autopilot</h2>
+        <div class="tag">STEP 1 · ADD A VIDEO</div>
+        <h2>Paste a YouTube link</h2>
+        <p class="sub">That is all it needs. Everything else on this screen is optional — a transcript just makes the moment-picking smarter.</p>
         <label for="sourceInput">YouTube links — one per line</label>
         <textarea id="sourceInput" rows="4" placeholder="https://www.youtube.com/watch?v=..."></textarea>
         <label for="transcriptInput">Transcript or timestamped notes <span class="hint">optional · unlocks real highlight picking</span></label>
@@ -322,25 +346,25 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
         <label for="durationInput">Duration override <span class="hint">optional · used when the lookup is unavailable</span></label>
         <input id="durationInput" placeholder="12:30">
         <label class="check"><input type="checkbox" id="rightsCheck"> I own this content or have permission to publish clips from it.</label>
-        <button class="primary" id="runAutopilot" type="button" data-act="run">RUN AUTOPILOT →</button>
+        <button class="primary" id="runAutopilot" type="button" data-act="run">MAKE CLIPS FROM IT →</button>
         <div class="result" id="runStatus"></div>
         <button class="ghost" type="button" data-act="live-jump">CLIP A LIVE STREAM →</button>
-        <p class="note">The planner, edit, schedule and decision run locally. Posting happens through the publisher you connect in Settings — nothing is uploaded until then.</p>
+        <p class="note">It plans, edits and schedules in this browser. Nothing is uploaded until you connect your YouTube channel in Settings.</p>
       </div>
 
       <div class="panel">
-        <div class="tag">02 / CHANNEL BRAIN</div>
-        <h2>What it optimises for</h2>
+        <div class="tag">YOUR SETTINGS</div>
+        <h2>How it picks and decides</h2>
         <div id="brainSummary"></div>
-        <button class="ghost" type="button" data-act="goto" data-view-target="settings">ADJUST THE BRAIN →</button>
-        <p class="note">The brain scores every candidate moment against your content profile, then applies your score and confidence floors before it decides.</p>
+        <button class="ghost" type="button" data-act="goto" data-view-target="settings">CHANGE THESE SETTINGS →</button>
+        <p class="note">Every moment is scored against your content type. It only schedules one that clears your score and confidence bars — or waits for your OK, depending on what you chose.</p>
       </div>
     </div>
 
     <div class="panel" id="livePanel">
-      <div class="tag">03 / LIVE PILOT</div>
-      <h2>Clip a live stream while it is live</h2>
-      <p class="sub">Any creator's live link — yours or theirs. The pilot keeps the stream in front of you and the stream clock running, so when the moment appears one press cuts it: it trims off your reaction time and keeps the last clip-length window. Every live cut is credited to the creator, lands in Editor and Schedule, and goes through the same decision as any other clip.</p>
+      <div class="tag">LIVE STREAM · OPTIONAL</div>
+      <h2>Clip a live stream as it happens</h2>
+      <p class="sub">Any creator's live link. Watch it here and press <b>CUT</b> when the moment appears: it trims off your reaction time, so the clip keeps what you actually saw. Auto-cut can do it on a timer. Every cut is credited to the creator and goes to the Editor and Schedule like any other clip.</p>
 
       <div id="liveIdle">
         <label for="liveUrl">Live stream link</label>
@@ -382,14 +406,14 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
           <p class="note">Only needed when the player's clock starts at 0:00 on a stream that has been running longer.</p>
         </div>
       </div>
-      <p class="note">The stream cannot be recorded while it is live, so Clipforge keeps the exact timestamps and the post; add the file when the stream's recording is ready (or use YouTube's own clip button on the same moment). The player needs the hosted link, not the downloaded file. Only clip streams you have permission to reuse — the creator is credited in every description.</p>
+      <p class="note">A live stream cannot be recorded while it plays, so Clipforge keeps the exact timestamps and the post — add the file when the recording is ready, or use YouTube's own clip button on the same moment. The player needs the hosted link, not the downloaded file. Only clip streams you may reuse; the creator is credited in every description.</p>
     </div>
 
     <div id="runResults"></div>
 
     <div class="panel">
-      <div class="tag">04 / ORIGINAL VIDEO</div>
-      <h2>Plan a video from an idea</h2>
+      <div class="tag">FROM AN IDEA · OPTIONAL</div>
+      <h2>No video yet? Plan one</h2>
       <textarea id="ideaInput" rows="3" placeholder="A 45 second short about why most people quit at week three..."></textarea>
       <button class="primary" type="button" data-act="plan-idea">BUILD THE PLAN →</button>
       <div class="result" id="ideaStatus"></div>
@@ -399,9 +423,10 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
 
   <section class="view" id="view-editor" hidden>
     <div class="panel">
-      <div class="tag">EDIT</div>
-      <h2>Clip editor</h2>
-      <label for="editorPick">Clip</label>
+      <div class="tag">EDIT A CLIP</div>
+      <h2>Fix a clip before it posts</h2>
+      <p class="sub">Change the cut, the post text and the exact date and time, then approve or publish it.</p>
+      <label for="editorPick">Which clip</label>
       <select id="editorPick"></select>
       <div id="editorBody"></div>
     </div>
@@ -409,8 +434,8 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
 
   <section class="view" id="view-schedule" hidden>
     <div class="panel">
-      <div class="tag">SCHEDULE</div>
-      <h2>Publishing schedule</h2>
+      <div class="tag">WHEN CLIPS GO OUT</div>
+      <h2>Your posting schedule</h2>
       <p class="sub" id="scheduleSub"></p>
       <div id="scheduleBody"></div>
     </div>
@@ -423,16 +448,17 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
 
   <section class="view" id="view-library" hidden>
     <div class="panel">
-      <div class="tag">LIBRARY</div>
-      <h2>Published</h2>
+      <div class="tag">POSTED CLIPS</div>
+      <h2>Everything that went to YouTube</h2>
       <div id="libraryBody"></div>
     </div>
   </section>
 
   <section class="view" id="view-settings" hidden>
     <div class="panel">
-      <div class="tag">CHANNEL</div>
-      <h2>Channel + brain</h2>
+      <div class="tag">YOUR CHANNEL &amp; RULES</div>
+      <h2>What it makes and when it posts</h2>
+      <p class="sub">These rules run in this browser only — nothing leaves it until you connect YouTube below.</p>
       <div class="grid two">
         <div>
           <label for="setName">Channel name</label>
@@ -477,8 +503,8 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     </div>
 
     <div class="panel">
-      <div class="tag">CONNECTIONS</div>
-      <h2>Lookup + publisher</h2>
+      <div class="tag">OPTIONAL · ADVANCED</div>
+      <h2>Your own lookup + publisher</h2>
       <label for="setLookup">Video lookup endpoint</label>
       <input id="setLookup" placeholder="https://your-worker.workers.dev/" autocomplete="off">
       <p class="note">Accepts <span class="mono">POST {"url":"..."}</span> and returns <span class="mono">{"video":{"id","title","channel","duration","thumbnail"}}</span>. Used to fetch real titles and durations. If the browser cannot reach it — a different origin, offline, CORS — Clipforge falls back to YouTube's public oEmbed for the title, channel and thumbnail, and asks you for the duration.</p>
@@ -490,7 +516,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
 
     <div class="panel">
       <div class="tag">PRIVACY</div>
-      <h2>Only you</h2>
+      <h2>Lock it with a PIN</h2>
       <p class="sub" id="lockState"></p>
       <div id="lockControls"></div>
     </div>
@@ -1727,8 +1753,8 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     const box = $('#runStatus');
     const btn = $('#runAutopilot');
     box.classList.add('show');
-    if (!urls.length) { box.textContent = 'Add at least one YouTube link.'; return; }
-    if (!$('#rightsCheck').checked) { box.textContent = 'Confirm you own the content or have permission to publish clips from it.'; return; }
+    if (!urls.length) { box.textContent = 'Paste a YouTube link in the box on the left, then press this button again.'; return; }
+    if (!$('#rightsCheck').checked) { box.textContent = 'Tick the permission box on the left first — it is just above the green button.'; return; }
 
     const transcript = $('#transcriptInput').value.trim();
     const override = $('#durationInput').value.trim();
@@ -1755,16 +1781,17 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
         const scheduled = created.filter(i => i.status === 'scheduled').length;
         const review = created.filter(i => i.status === 'review').length;
         const held = created.filter(i => i.status === 'held').length;
-        parts.push(`${created.length} clip${created.length > 1 ? 's' : ''} planned and edited.`);
-        if (scheduled) parts.push(`${scheduled} scheduled by the AI.`);
-        if (review) parts.push(`${review} waiting for your tap.`);
-        if (held) parts.push(`${held} held under your floors.`);
+        parts.push(`Made ${created.length} clip${created.length > 1 ? 's' : ''} from ${urls.length > 1 ? 'these videos' : 'this video'}.`);
+        if (scheduled) parts.push(`${scheduled} scheduled — see the Schedule tab.`);
+        if (review) parts.push(`${review} waiting for your OK below.`);
+        if (held) parts.push(`${held} held: ${held > 1 ? 'they scored' : 'it scored'} under your bar.`);
+        parts.push('Open the Editor tab to change the cut or the post text.');
       }
-      parts.push.apply(parts, problems);
+      if (problems.length) parts.push('Could not use: ' + problems.join(' · '));
       box.innerHTML = parts.map(esc).join('<br>');
     } finally {
       btn.disabled = false;
-      btn.textContent = 'RUN AUTOPILOT →';
+      btn.textContent = 'MAKE CLIPS FROM IT →';
     }
   }
 
@@ -1819,7 +1846,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     decideItem(item);
     save();
     render();
-    box.innerHTML = `Script plan created: <b>${esc(item.title)}</b><br>${esc(item.beats[0])}<br>Decision: <b>${esc(item.status.toUpperCase())}</b>${item.scheduledAt ? ' · ' + esc(fmtDay(item.scheduledAt) + ' ' + fmtClock(item.scheduledAt)) : ''}`;
+    box.innerHTML = `Planned: <b>${esc(item.title)}</b><br>${esc(item.beats[0])}<br>${esc(statusLabel(item.status))}${item.scheduledAt ? ' — ' + esc(fmtDay(item.scheduledAt) + ' at ' + fmtClock(item.scheduledAt)) : ''}`;
     toast('Script plan added to the queue.');
   }
 
@@ -1941,12 +1968,12 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
   }
 
   const statusLabel = status => ({
-    review: 'WAITING ON YOU',
-    held: 'HELD',
+    review: 'NEEDS YOUR OK',
+    held: 'HELD — BELOW YOUR BAR',
     scheduled: 'SCHEDULED',
-    ready: 'READY — NO PUBLISHER',
+    ready: 'READY — WAITING FOR YOU',
     published: 'PUBLISHED',
-    failed: 'FAILED',
+    failed: 'PUBLISH FAILED',
     rejected: 'REJECTED',
   }[status] || status);
 
@@ -1956,6 +1983,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     pill.classList.toggle('on', !!ch.running);
     pill.classList.toggle('off', !ch.running);
     $('#autopilotPillText').textContent = ch.running ? 'AUTOPILOT ON' : 'AUTOPILOT PAUSED';
+    pill.title = ch.running ? 'Clips post on your schedule. Press to pause everything.' : 'Nothing will post. Press to turn autopilot on.';
     updateCountdowns();
     renderBanner();
   }
@@ -1978,10 +2006,10 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     const ready = state.items.filter(i => i.status === 'ready').length;
     $('#stats').innerHTML = [
       stat(scheduled, 'Scheduled'),
-      stat(waiting, 'Waiting on you'),
-      stat(ready, 'Ready to post'),
-      stat(published, 'Published'),
-      stat(ch.days.length * ch.hours.length, 'Slots / week'),
+      stat(waiting, 'Need your OK'),
+      stat(ready, 'Ready to upload'),
+      stat(published, 'Posted'),
+      stat(ch.days.length * ch.hours.length, 'Post slots / week'),
     ].join('');
   }
 
@@ -1991,16 +2019,16 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     const ch = state.channel;
     const profile = STYLES[ch.style] || STYLES.best;
     const rows = [
-      ['Profile', profile.label],
+      ['Content type', profile.label],
       ['Format', FORMATS[ch.format] || ch.format],
-      ['Clip length', ch.length + 's'],
-      ['Clips per run', ch.batch],
-      ['Final decision', ch.autonomy === 'auto' ? 'AI autopilot' : ch.autonomy === 'review' ? 'AI proposes, you approve' : 'Drafts only'],
-      ['Floors', ch.minScore + ' score · ' + pct(ch.confidenceFloor) + ' confidence'],
-      ['Cadence', ch.days.length + '×/week at ' + ch.hours.join(' and ')],
+      ['Clip length', ch.length + ' seconds'],
+      ['Clips per video', ch.batch],
+      ['Final call', ch.autonomy === 'auto' ? 'The AI decides' : ch.autonomy === 'review' ? 'You approve each clip' : 'Drafts only'],
+      ['It must clear', ch.minScore + ' score + ' + pct(ch.confidenceFloor) + ' confidence'],
+      ['Posts', ch.days.length + '×/week at ' + ch.hours.join(' and ')],
       ['YouTube', ch.yt && ch.yt.accessToken ? (ch.yt.title || 'Connected') : 'Not connected'],
-      ['Live pilot', ch.live && ch.live.startedAt ? 'watching ' + (ch.live.title || 'a stream') : 'not watching'],
-      ['Publisher endpoint', ch.publish ? 'Set' : 'Not set'],
+      ['Live pilot', ch.live && ch.live.startedAt ? 'Watching ' + (ch.live.title || 'a stream') : 'Not watching'],
+      ['Upload endpoint', ch.publish ? 'Set' : 'Not set'],
     ];
     $('#brainSummary').innerHTML = rows.map(r => `<div class="kv"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('');
   }
@@ -2009,7 +2037,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     const wrap = $('#runResults');
     const items = lastRun.map(byId).filter(Boolean).sort((a, b) => a.start - b.start);
     if (!items.length) { wrap.innerHTML = ''; return; }
-    wrap.innerHTML = `<div class="panel"><div class="tag">RUN OUTPUT</div><h2>${items.length} clip${items.length > 1 ? 's' : ''} from this run</h2><div class="stack">${items.map(itemCard).join('')}</div></div>`;
+    wrap.innerHTML = `<div class="panel"><div class="tag">JUST MADE</div><h2>${items.length} clip${items.length > 1 ? 's' : ''} from this video</h2><p class="sub">Each one is already cut and written. Approve it, hold it, or open it in the Editor to change the cut.</p><div class="stack">${items.map(itemCard).join('')}</div></div>`;
   }
 
   function statusChip(status) {
@@ -2066,7 +2094,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     if (!editable.length) {
       pick.innerHTML = '';
       pick.disabled = true;
-      body.innerHTML = `<div class="empty">No clips to edit yet. Run the autopilot on the Autopilot tab and the best moments land here.</div>`;
+      body.innerHTML = `<div class="empty">No clips to edit yet. Paste a video link on the Autopilot tab and press the green button — the moments it picks land here, ready to change.</div>`;
       return;
     }
     pick.disabled = false;
@@ -2128,6 +2156,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
           <input id="edWhenTime" type="time" value="${esc(whenTime)}" aria-label="Post time">
         </div>
         <p class="muted" style="margin-top:8px">${esc(whenNow)}</p>
+        <p class="note" style="margin-top:14px">Change anything, then pick one: approve it for the next free slot, set the date and time above, or publish it now.</p>
         <div class="actions">
           <button type="button" class="go" data-act="schedule-at" data-id="${item.id}">SCHEDULE AT THIS TIME</button>
         </div>
@@ -2190,7 +2219,9 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
    * ------------------------------------------------------------------ */
   function renderSchedule() {
     const ch = state.channel;
-    $('#scheduleSub').textContent = `${ch.days.length} day${ch.days.length === 1 ? '' : 's'} a week at ${ch.hours.join(' and ')} · ${pct(ch.confidenceFloor)} confidence floor · ${ch.autonomy === 'auto' ? 'the AI makes the final call' : ch.autonomy === 'review' ? 'the AI proposes, you approve' : 'drafts only'} · set an exact date and time in a clip’s editor.`;
+    const cadence = ch.days.length === 7 ? 'Every day' : ch.days.length + ' day' + (ch.days.length === 1 ? '' : 's') + ' a week';
+    const mode = ch.autonomy === 'auto' ? 'The AI makes the final call.' : ch.autonomy === 'review' ? 'It proposes and waits for your OK.' : 'It only makes drafts.';
+    $('#scheduleSub').textContent = `${cadence}, at ${ch.hours.join(' and ')}. ${mode} A clip needs a score of ${ch.minScore}+ and ${pct(ch.confidenceFloor)}+ confidence to be scheduled — or set any exact time in a clip’s editor.`;
 
     const scheduled = state.items.filter(i => i.status === 'scheduled').sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
     const ready = state.items.filter(i => i.status === 'ready').sort((a, b) => new Date(b.scheduledAt) - new Date(a.scheduledAt));
@@ -2199,14 +2230,14 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
 
     const body = $('#scheduleBody');
     if (!scheduled.length && !ready.length && !failed.length && !waiting.length) {
-      body.innerHTML = `<div class="empty">Nothing scheduled yet. Run the autopilot and the AI fills this calendar with edited clips.</div>`;
+      body.innerHTML = `<div class="empty">Nothing scheduled yet. Paste a video on the Autopilot tab — the clips it makes appear here with the day and time they post.</div>`;
       renderLog();
       return;
     }
 
     let html = '';
     if (scheduled.length) {
-      html += `<div class="group-title">Upcoming</div>`;
+      html += `<div class="group-title">Going out next</div>`;
       let lastDay = '';
       scheduled.forEach(item => {
         const day = fmtDay(item.scheduledAt);
@@ -2215,7 +2246,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
       });
     }
     if (ready.length) {
-      html += `<div class="group-title">Ready — no publisher connected</div>`;
+      html += `<div class="group-title">Ready — waiting for you</div>`;
       ready.forEach(item => { html += scheduleRow(item, false); });
     }
     if (failed.length) {
@@ -2223,7 +2254,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
       failed.forEach(item => { html += scheduleRow(item, false); });
     }
     if (waiting.length) {
-      html += `<div class="group-title">Waiting on you</div>`;
+      html += `<div class="group-title">Need your OK</div>`;
       waiting.forEach(item => { html += scheduleRow(item, true); });
     }
     body.innerHTML = html;
@@ -2256,7 +2287,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
   function renderLog() {
     const el = $('#logBody');
     if (!state.log.length) {
-      el.innerHTML = `<div class="empty">The AI has not made a decision yet. Its reasoning appears here for every clip it handles.</div>`;
+      el.innerHTML = `<div class="empty">No decisions yet. Every clip it schedules, holds or asks you about is written here in plain words.</div>`;
       return;
     }
     el.innerHTML = `<div class="log">${state.log.slice(0, 40).map(entry => `<div class="log-entry"><div><b>${esc(fmtDay(entry.at))}</b><br><span>${esc(fmtClock(entry.at))}</span></div><div>${esc(entry.text)}<br><span class="log-kind">${esc(entry.kind.toUpperCase())}</span></div></div>`).join('')}</div>`;
@@ -2269,7 +2300,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     const published = state.items.filter(i => i.status === 'published').sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt));
     const el = $('#libraryBody');
     if (!published.length) {
-      el.innerHTML = `<div class="empty">Nothing published yet. Published clips land here with their final post text.</div>`;
+      el.innerHTML = `<div class="empty">Nothing posted yet. A clip appears here after it goes to YouTube, with the text it posted.</div>`;
       return;
     }
     el.innerHTML = `<div class="stack">${published.map(item => `<article class="item">
@@ -3100,7 +3131,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
       const diff = new Date(next.scheduledAt).getTime() - now;
       pill.textContent = diff <= 0 ? 'DUE' : humanGap(diff);
     } else {
-      pill.textContent = '—';
+      pill.textContent = 'NONE YET';
     }
   }
 

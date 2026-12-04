@@ -1167,8 +1167,8 @@
     const box = $('#runStatus');
     const btn = $('#runAutopilot');
     box.classList.add('show');
-    if (!urls.length) { box.textContent = 'Add at least one YouTube link.'; return; }
-    if (!$('#rightsCheck').checked) { box.textContent = 'Confirm you own the content or have permission to publish clips from it.'; return; }
+    if (!urls.length) { box.textContent = 'Paste a YouTube link in the box on the left, then press this button again.'; return; }
+    if (!$('#rightsCheck').checked) { box.textContent = 'Tick the permission box on the left first — it is just above the green button.'; return; }
 
     const transcript = $('#transcriptInput').value.trim();
     const override = $('#durationInput').value.trim();
@@ -1195,16 +1195,17 @@
         const scheduled = created.filter(i => i.status === 'scheduled').length;
         const review = created.filter(i => i.status === 'review').length;
         const held = created.filter(i => i.status === 'held').length;
-        parts.push(`${created.length} clip${created.length > 1 ? 's' : ''} planned and edited.`);
-        if (scheduled) parts.push(`${scheduled} scheduled by the AI.`);
-        if (review) parts.push(`${review} waiting for your tap.`);
-        if (held) parts.push(`${held} held under your floors.`);
+        parts.push(`Made ${created.length} clip${created.length > 1 ? 's' : ''} from ${urls.length > 1 ? 'these videos' : 'this video'}.`);
+        if (scheduled) parts.push(`${scheduled} scheduled — see the Schedule tab.`);
+        if (review) parts.push(`${review} waiting for your OK below.`);
+        if (held) parts.push(`${held} held: ${held > 1 ? 'they scored' : 'it scored'} under your bar.`);
+        parts.push('Open the Editor tab to change the cut or the post text.');
       }
-      parts.push.apply(parts, problems);
+      if (problems.length) parts.push('Could not use: ' + problems.join(' · '));
       box.innerHTML = parts.map(esc).join('<br>');
     } finally {
       btn.disabled = false;
-      btn.textContent = 'RUN AUTOPILOT →';
+      btn.textContent = 'MAKE CLIPS FROM IT →';
     }
   }
 
@@ -1259,7 +1260,7 @@
     decideItem(item);
     save();
     render();
-    box.innerHTML = `Script plan created: <b>${esc(item.title)}</b><br>${esc(item.beats[0])}<br>Decision: <b>${esc(item.status.toUpperCase())}</b>${item.scheduledAt ? ' · ' + esc(fmtDay(item.scheduledAt) + ' ' + fmtClock(item.scheduledAt)) : ''}`;
+    box.innerHTML = `Planned: <b>${esc(item.title)}</b><br>${esc(item.beats[0])}<br>${esc(statusLabel(item.status))}${item.scheduledAt ? ' — ' + esc(fmtDay(item.scheduledAt) + ' at ' + fmtClock(item.scheduledAt)) : ''}`;
     toast('Script plan added to the queue.');
   }
 
@@ -1381,12 +1382,12 @@
   }
 
   const statusLabel = status => ({
-    review: 'WAITING ON YOU',
-    held: 'HELD',
+    review: 'NEEDS YOUR OK',
+    held: 'HELD — BELOW YOUR BAR',
     scheduled: 'SCHEDULED',
-    ready: 'READY — NO PUBLISHER',
+    ready: 'READY — WAITING FOR YOU',
     published: 'PUBLISHED',
-    failed: 'FAILED',
+    failed: 'PUBLISH FAILED',
     rejected: 'REJECTED',
   }[status] || status);
 
@@ -1396,6 +1397,7 @@
     pill.classList.toggle('on', !!ch.running);
     pill.classList.toggle('off', !ch.running);
     $('#autopilotPillText').textContent = ch.running ? 'AUTOPILOT ON' : 'AUTOPILOT PAUSED';
+    pill.title = ch.running ? 'Clips post on your schedule. Press to pause everything.' : 'Nothing will post. Press to turn autopilot on.';
     updateCountdowns();
     renderBanner();
   }
@@ -1418,10 +1420,10 @@
     const ready = state.items.filter(i => i.status === 'ready').length;
     $('#stats').innerHTML = [
       stat(scheduled, 'Scheduled'),
-      stat(waiting, 'Waiting on you'),
-      stat(ready, 'Ready to post'),
-      stat(published, 'Published'),
-      stat(ch.days.length * ch.hours.length, 'Slots / week'),
+      stat(waiting, 'Need your OK'),
+      stat(ready, 'Ready to upload'),
+      stat(published, 'Posted'),
+      stat(ch.days.length * ch.hours.length, 'Post slots / week'),
     ].join('');
   }
 
@@ -1431,16 +1433,16 @@
     const ch = state.channel;
     const profile = STYLES[ch.style] || STYLES.best;
     const rows = [
-      ['Profile', profile.label],
+      ['Content type', profile.label],
       ['Format', FORMATS[ch.format] || ch.format],
-      ['Clip length', ch.length + 's'],
-      ['Clips per run', ch.batch],
-      ['Final decision', ch.autonomy === 'auto' ? 'AI autopilot' : ch.autonomy === 'review' ? 'AI proposes, you approve' : 'Drafts only'],
-      ['Floors', ch.minScore + ' score · ' + pct(ch.confidenceFloor) + ' confidence'],
-      ['Cadence', ch.days.length + '×/week at ' + ch.hours.join(' and ')],
+      ['Clip length', ch.length + ' seconds'],
+      ['Clips per video', ch.batch],
+      ['Final call', ch.autonomy === 'auto' ? 'The AI decides' : ch.autonomy === 'review' ? 'You approve each clip' : 'Drafts only'],
+      ['It must clear', ch.minScore + ' score + ' + pct(ch.confidenceFloor) + ' confidence'],
+      ['Posts', ch.days.length + '×/week at ' + ch.hours.join(' and ')],
       ['YouTube', ch.yt && ch.yt.accessToken ? (ch.yt.title || 'Connected') : 'Not connected'],
-      ['Live pilot', ch.live && ch.live.startedAt ? 'watching ' + (ch.live.title || 'a stream') : 'not watching'],
-      ['Publisher endpoint', ch.publish ? 'Set' : 'Not set'],
+      ['Live pilot', ch.live && ch.live.startedAt ? 'Watching ' + (ch.live.title || 'a stream') : 'Not watching'],
+      ['Upload endpoint', ch.publish ? 'Set' : 'Not set'],
     ];
     $('#brainSummary').innerHTML = rows.map(r => `<div class="kv"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('');
   }
@@ -1449,7 +1451,7 @@
     const wrap = $('#runResults');
     const items = lastRun.map(byId).filter(Boolean).sort((a, b) => a.start - b.start);
     if (!items.length) { wrap.innerHTML = ''; return; }
-    wrap.innerHTML = `<div class="panel"><div class="tag">RUN OUTPUT</div><h2>${items.length} clip${items.length > 1 ? 's' : ''} from this run</h2><div class="stack">${items.map(itemCard).join('')}</div></div>`;
+    wrap.innerHTML = `<div class="panel"><div class="tag">JUST MADE</div><h2>${items.length} clip${items.length > 1 ? 's' : ''} from this video</h2><p class="sub">Each one is already cut and written. Approve it, hold it, or open it in the Editor to change the cut.</p><div class="stack">${items.map(itemCard).join('')}</div></div>`;
   }
 
   function statusChip(status) {
@@ -1506,7 +1508,7 @@
     if (!editable.length) {
       pick.innerHTML = '';
       pick.disabled = true;
-      body.innerHTML = `<div class="empty">No clips to edit yet. Run the autopilot on the Autopilot tab and the best moments land here.</div>`;
+      body.innerHTML = `<div class="empty">No clips to edit yet. Paste a video link on the Autopilot tab and press the green button — the moments it picks land here, ready to change.</div>`;
       return;
     }
     pick.disabled = false;
@@ -1568,6 +1570,7 @@
           <input id="edWhenTime" type="time" value="${esc(whenTime)}" aria-label="Post time">
         </div>
         <p class="muted" style="margin-top:8px">${esc(whenNow)}</p>
+        <p class="note" style="margin-top:14px">Change anything, then pick one: approve it for the next free slot, set the date and time above, or publish it now.</p>
         <div class="actions">
           <button type="button" class="go" data-act="schedule-at" data-id="${item.id}">SCHEDULE AT THIS TIME</button>
         </div>
@@ -1630,7 +1633,9 @@
    * ------------------------------------------------------------------ */
   function renderSchedule() {
     const ch = state.channel;
-    $('#scheduleSub').textContent = `${ch.days.length} day${ch.days.length === 1 ? '' : 's'} a week at ${ch.hours.join(' and ')} · ${pct(ch.confidenceFloor)} confidence floor · ${ch.autonomy === 'auto' ? 'the AI makes the final call' : ch.autonomy === 'review' ? 'the AI proposes, you approve' : 'drafts only'} · set an exact date and time in a clip’s editor.`;
+    const cadence = ch.days.length === 7 ? 'Every day' : ch.days.length + ' day' + (ch.days.length === 1 ? '' : 's') + ' a week';
+    const mode = ch.autonomy === 'auto' ? 'The AI makes the final call.' : ch.autonomy === 'review' ? 'It proposes and waits for your OK.' : 'It only makes drafts.';
+    $('#scheduleSub').textContent = `${cadence}, at ${ch.hours.join(' and ')}. ${mode} A clip needs a score of ${ch.minScore}+ and ${pct(ch.confidenceFloor)}+ confidence to be scheduled — or set any exact time in a clip’s editor.`;
 
     const scheduled = state.items.filter(i => i.status === 'scheduled').sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
     const ready = state.items.filter(i => i.status === 'ready').sort((a, b) => new Date(b.scheduledAt) - new Date(a.scheduledAt));
@@ -1639,14 +1644,14 @@
 
     const body = $('#scheduleBody');
     if (!scheduled.length && !ready.length && !failed.length && !waiting.length) {
-      body.innerHTML = `<div class="empty">Nothing scheduled yet. Run the autopilot and the AI fills this calendar with edited clips.</div>`;
+      body.innerHTML = `<div class="empty">Nothing scheduled yet. Paste a video on the Autopilot tab — the clips it makes appear here with the day and time they post.</div>`;
       renderLog();
       return;
     }
 
     let html = '';
     if (scheduled.length) {
-      html += `<div class="group-title">Upcoming</div>`;
+      html += `<div class="group-title">Going out next</div>`;
       let lastDay = '';
       scheduled.forEach(item => {
         const day = fmtDay(item.scheduledAt);
@@ -1655,7 +1660,7 @@
       });
     }
     if (ready.length) {
-      html += `<div class="group-title">Ready — no publisher connected</div>`;
+      html += `<div class="group-title">Ready — waiting for you</div>`;
       ready.forEach(item => { html += scheduleRow(item, false); });
     }
     if (failed.length) {
@@ -1663,7 +1668,7 @@
       failed.forEach(item => { html += scheduleRow(item, false); });
     }
     if (waiting.length) {
-      html += `<div class="group-title">Waiting on you</div>`;
+      html += `<div class="group-title">Need your OK</div>`;
       waiting.forEach(item => { html += scheduleRow(item, true); });
     }
     body.innerHTML = html;
@@ -1696,7 +1701,7 @@
   function renderLog() {
     const el = $('#logBody');
     if (!state.log.length) {
-      el.innerHTML = `<div class="empty">The AI has not made a decision yet. Its reasoning appears here for every clip it handles.</div>`;
+      el.innerHTML = `<div class="empty">No decisions yet. Every clip it schedules, holds or asks you about is written here in plain words.</div>`;
       return;
     }
     el.innerHTML = `<div class="log">${state.log.slice(0, 40).map(entry => `<div class="log-entry"><div><b>${esc(fmtDay(entry.at))}</b><br><span>${esc(fmtClock(entry.at))}</span></div><div>${esc(entry.text)}<br><span class="log-kind">${esc(entry.kind.toUpperCase())}</span></div></div>`).join('')}</div>`;
@@ -1709,7 +1714,7 @@
     const published = state.items.filter(i => i.status === 'published').sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt));
     const el = $('#libraryBody');
     if (!published.length) {
-      el.innerHTML = `<div class="empty">Nothing published yet. Published clips land here with their final post text.</div>`;
+      el.innerHTML = `<div class="empty">Nothing posted yet. A clip appears here after it goes to YouTube, with the text it posted.</div>`;
       return;
     }
     el.innerHTML = `<div class="stack">${published.map(item => `<article class="item">
@@ -2540,7 +2545,7 @@
       const diff = new Date(next.scheduledAt).getTime() - now;
       pill.textContent = diff <= 0 ? 'DUE' : humanGap(diff);
     } else {
-      pill.textContent = '—';
+      pill.textContent = 'NONE YET';
     }
   }
 

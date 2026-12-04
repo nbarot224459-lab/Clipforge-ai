@@ -260,3 +260,21 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
   .live-cut-row{grid-template-columns:1fr auto}
   .live-frame{max-width:none}
 }
+
+/* How it works strip */
+.steps{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.step{display:flex;align-items:center;gap:9px;border:1px solid #262b35;background:#0e1117;border-radius:9px;padding:9px 12px;font-size:11.5px;color:#b8bec9;line-height:1.4}
+.step b{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#c7ff62;color:#10130b;font-size:10px;font-weight:800;flex:0 0 auto}
+
+/* A little more readable than before */
+label{color:#b4bac5}
+.note{color:#848c9a}
+.muted{color:#98a0ad}
+.hint{color:#7d8593}
+.panel > .sub{margin-bottom:2px}
+
+@media(max-width:860px){
+  .steps{display:grid;gap:7px;margin-top:18px}
+  .step{font-size:12px;padding:9px 11px}
+  .step b{width:19px;height:19px}
+}
