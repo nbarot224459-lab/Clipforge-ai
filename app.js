@@ -1,6 +1,25 @@
 (function () {
   'use strict';
 
+  // Never fail silently: show the reason on screen, even on odd browsers.
+  function fatal(message) {
+    try {
+      let box = document.getElementById('fatal');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'fatal';
+        box.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:200;background:#2a1519;color:#ffcdd5;border-top:1px solid #5d2b33;padding:14px 16px;font:13px/1.5 Arial,sans-serif;white-space:pre-wrap';
+        document.body.appendChild(box);
+      }
+      box.textContent = 'Clipforge could not run in this browser:\n' + message;
+    } catch (err) { /* nothing else we can do */ }
+  }
+
+  window.addEventListener('error', function (event) {
+    const file = event.filename ? ' (' + String(event.filename).split('/').pop() + ':' + event.lineno + ')' : '';
+    fatal((event.message || 'script error') + file);
+  });
+
   /* ------------------------------------------------------------------ *
    *  Small helpers
    * ------------------------------------------------------------------ */
@@ -1812,12 +1831,16 @@
   $('#askPinInput').addEventListener('keydown', e => { if (e.key === 'Enter') closeAskPin($('#askPinInput').value); });
 
   (function start() {
-    const vault = readVault();
-    if (vault.kind === 'encrypted') {
-      lockScreen('');
-      return;
+    try {
+      const vault = readVault();
+      if (vault.kind === 'encrypted') {
+        lockScreen('');
+        return;
+      }
+      state = migrate(vault.kind === 'plain' ? vault.data : null);
+      boot();
+    } catch (err) {
+      fatal(err && err.message ? err.message : String(err));
     }
-    state = migrate(vault.kind === 'plain' ? vault.data : null);
-    boot();
   })();
 })();

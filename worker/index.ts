@@ -3,6 +3,7 @@
 // Sign in with Freebuff. There are no public assets to fetch around the gate.
 import { createFreebuffAuth } from '@freebuff/auth';
 import appHtml from '../public/app.html';
+import checkHtml from '../check.html';
 import type { FreebuffAuth } from '@freebuff/auth';
 
 interface Env {
@@ -62,6 +63,14 @@ function setup(env: Env) {
 
   app ??= signedIn.wrap(async (request: Request, current: Env) => {
     const url = new URL(request.url);
+    // Public on purpose: the check page has to work even when sign-in is broken.
+    if (url.pathname === '/check' || url.pathname === '/check.html') {
+      return new Response(request.method === 'HEAD' ? null : checkHtml, {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
+    }
+
     const isPage = url.pathname === '/' || url.pathname === '/index.html';
     // Browsers, link unfurlers and some mobile data savers issue HEAD first.
     const isRead = request.method === 'GET' || request.method === 'HEAD';

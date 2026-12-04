@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#090a0e">
+<title>Clipforge — check</title>
+<style>
+body{background:#090a0e;color:#e8ecf2;font-family:Arial,Helvetica,sans-serif;margin:0;padding:18px;line-height:1.55}
+h1{font-size:19px;margin:0 0 6px}
+p{color:#9aa2ae;font-size:13.5px;margin:0 0 14px}
+a{color:#c7ff62}
+pre{background:#12151d;border:1px solid #2b3140;border-radius:8px;padding:14px;font-size:12.5px;
+  white-space:pre-wrap;word-break:break-word;font-family:monospace;margin:0 0 14px}
+b{color:#c7ff62;font-weight:700}
+.big{font-size:15px}
+</style>
+</head>
+<body>
+<h1>Clipforge check</h1>
+<p>If you can read this, Chrome <b>did</b> reach the page. Screenshot this screen and send it to me.</p>
+<pre id="out" class="big">Running the check…</pre>
+<pre id="more"></pre>
+<p><a href="./">Open the app →</a></p>
+<noscript>
+  <pre>JavaScript is switched OFF in this browser. Clipforge needs it. Open Chrome settings → Site settings → JavaScript and turn it on.</pre>
+</noscript>
+<script>
+(function () {
+  var lines = [];
+  function add(key, value) { lines.push(key + ': ' + value); }
+
+  add('Time', new Date().toISOString());
+  add('Address', location.href);
+  add('Secure (https)', location.protocol === 'https:' ? 'yes' : 'no');
+  add('Browser', navigator.userAgent);
+  add('Online', navigator.onLine ? 'yes' : 'no');
+  add('Screen', window.screen ? (window.screen.width + 'x' + window.screen.height) : 'unknown');
+  add('Window', window.innerWidth + 'x' + window.innerHeight + ' at ' + (window.devicePixelRatio || 1) + 'x');
+  add('Language', navigator.language || 'unknown');
+  add('JavaScript', 'running');
+
+  var storage = 'not tested';
+  try {
+    window.localStorage.setItem('__check', '1');
+    window.localStorage.removeItem('__check');
+    storage = 'works';
+  } catch (err) {
+    storage = 'BLOCKED (' + (err && err.name ? err.name : 'error') + ')';
+  }
+  add('Saving data', storage);
+
+  var cryptoOk = 'no';
+  try { cryptoOk = window.crypto && window.crypto.subtle ? 'yes' : 'no'; } catch (err) { cryptoOk = 'blocked'; }
+  add('PIN encryption', cryptoOk);
+
+  add('Fetch support', typeof window.fetch === 'function' ? 'yes' : 'no');
+
+  document.getElementById('out').textContent = lines.join('\n');
+
+  var more = document.getElementById('more');
+  var notes = [];
+
+  if (typeof window.fetch === 'function') {
+    fetch('./index.html?check=' + Date.now(), { cache: 'no-store' })
+      .then(function (res) {
+        notes.push('App file: HTTP ' + res.status + ' (' + (res.headers.get('content-type') || 'unknown type') + ')');
+        return res.text();
+      })
+      .then(function (text) {
+        notes.push('App size: ' + Math.round(text.length / 1024) + ' kB');
+        notes.push('App marker found: ' + (text.indexOf('RUN AUTOPILOT') !== -1 ? 'yes' : 'NO'));
+      })
+      .catch(function (err) {
+        notes.push('App file: FAILED (' + (err && err.message ? err.message : 'error') + ')');
+      })
+      .then(function () {
+        more.textContent = notes.join('\n');
+      });
+  } else {
+    more.textContent = 'Fetch is unavailable, which means this is a very old browser.';
+  }
+
+  window.addEventListener('error', function (e) {
+    more.textContent = (more.textContent || '') + '\nScript error: ' + (e.message || 'unknown');
+  });
+})();
+</script>
+</body>
+</html>

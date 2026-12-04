@@ -127,7 +127,7 @@ input[type=range]{padding:0;border:0;background:transparent;box-shadow:none;acce
 .editor-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:16px}
 .frame{position:relative;width:100%;aspect-ratio:16/9;border-radius:9px;overflow:hidden;background:#05070a;border:1px solid #262b35}
 .frame.v916{aspect-ratio:9/16;max-height:430px;margin:0 auto}
-.frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.frame iframe{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;border:0}
 .frame.placeholder{display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:#6f7785;font-size:11px;line-height:1.6}
 .trims{margin-top:16px}
 .trims .marks{display:flex;justify-content:space-between;color:#9aa2ae;font-size:10px;letter-spacing:1px;margin-bottom:6px}
@@ -393,6 +393,12 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
 
   <footer><span>CLIPFORGE AI · FREE BETA</span><span>LOCAL-FIRST · YOUR DATA STAYS IN THIS BROWSER</span></footer>
 </main>
+<noscript>
+  <div style="position:fixed;left:0;right:0;bottom:0;z-index:200;background:#2a1519;color:#ffcdd5;border-top:1px solid #5d2b33;padding:14px 16px;font:13px/1.5 Arial,sans-serif;text-align:center">
+    Clipforge needs JavaScript. In Chrome: ⋮ → Settings → Site settings → JavaScript → Allowed, then reload.
+  </div>
+</noscript>
+
 <div class="toasts" id="toasts"></div>
 
 <div class="overlay" id="lock" hidden>
@@ -423,6 +429,25 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
 <script>
 (function () {
   'use strict';
+
+  // Never fail silently: show the reason on screen, even on odd browsers.
+  function fatal(message) {
+    try {
+      let box = document.getElementById('fatal');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'fatal';
+        box.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:200;background:#2a1519;color:#ffcdd5;border-top:1px solid #5d2b33;padding:14px 16px;font:13px/1.5 Arial,sans-serif;white-space:pre-wrap';
+        document.body.appendChild(box);
+      }
+      box.textContent = 'Clipforge could not run in this browser:\n' + message;
+    } catch (err) { /* nothing else we can do */ }
+  }
+
+  window.addEventListener('error', function (event) {
+    const file = event.filename ? ' (' + String(event.filename).split('/').pop() + ':' + event.lineno + ')' : '';
+    fatal((event.message || 'script error') + file);
+  });
 
   /* ------------------------------------------------------------------ *
    *  Small helpers
@@ -2235,13 +2260,17 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
   $('#askPinInput').addEventListener('keydown', e => { if (e.key === 'Enter') closeAskPin($('#askPinInput').value); });
 
   (function start() {
-    const vault = readVault();
-    if (vault.kind === 'encrypted') {
-      lockScreen('');
-      return;
+    try {
+      const vault = readVault();
+      if (vault.kind === 'encrypted') {
+        lockScreen('');
+        return;
+      }
+      state = migrate(vault.kind === 'plain' ? vault.data : null);
+      boot();
+    } catch (err) {
+      fatal(err && err.message ? err.message : String(err));
     }
-    state = migrate(vault.kind === 'plain' ? vault.data : null);
-    boot();
   })();
 })();
 
