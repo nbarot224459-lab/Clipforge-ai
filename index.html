@@ -1,197 +1,223 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#090a0e">
-<title>CLIPFORGE AI</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#090a0e;color:#f5f5f5;font-family:Arial,sans-serif}
-header{height:70px;border-bottom:1px solid #252832;display:flex;align-items:center;justify-content:space-between;padding:0 6%}
-.logo{font-weight:900;letter-spacing:3px;font-size:17px}
-.logo span{color:#c7ff62}
-.status{font-size:10px;color:#c7ff62;letter-spacing:1px}
-main{max-width:1050px;margin:auto;padding:55px 22px}
-.tag{color:#c7ff62;font-size:10px;letter-spacing:3px}
-h1{font-size:clamp(38px,8vw,65px);line-height:1.05;letter-spacing:-3px;margin:18px 0}
-h1 span{color:#c7ff62}
-.sub{color:#9297a3;font-size:14px;line-height:1.7}
-.grid{display:grid;grid-template-columns:1.2fr .8fr;gap:16px;margin-top:38px}
-.panel{background:#12151d;border:1px solid #292e39;border-radius:13px;padding:24px}
-h2{font-size:17px;margin:8px 0 24px}
-label{display:block;color:#a5aab5;font-size:10px;letter-spacing:1px;margin:19px 0 9px}
-input,select,textarea{width:100%;background:#090b10;border:1px solid #343a47;border-radius:7px;padding:14px;color:white;font-size:13px;outline:none}
-textarea{resize:vertical;min-height:90px}
-button{cursor:pointer}
-.primary{width:100%;margin-top:20px;background:#c7ff62;color:#10130b;border:0;border-radius:7px;padding:15px;font-weight:800;letter-spacing:1px}
-.secondary{background:#202530;border:1px solid #3b4250;color:white;border-radius:7px;padding:12px 16px}
-.note{color:#747c8a;font-size:11px;line-height:1.6;margin-top:15px}
-.options{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
-.options span{font-size:10px;color:#aab0bb;border:1px solid #343a47;border-radius:5px;padding:7px}
-.check{display:flex;align-items:flex-start;gap:9px;color:#aab0bb;font-size:11px;line-height:1.5;margin-top:18px}
-.check input{width:auto;margin-top:2px;accent-color:#c7ff62}
-.full{margin-top:16px}
-.result{display:none;margin-top:18px;padding:14px;border:1px solid #454d5b;border-radius:7px;color:#c7ff62;font-size:12px;line-height:1.6}
-nav{display:flex;gap:10px;flex-wrap:wrap;margin:35px 0 20px}
-nav button{background:transparent;color:#aab0bb;border:1px solid #343a47;border-radius:6px;padding:10px 14px;font-size:11px}
-nav button.active{color:#c7ff62;border-color:#c7ff62}
-footer{border-top:1px solid #252832;margin-top:55px;padding-top:20px;color:#666e7b;font-size:9px;letter-spacing:2px;display:flex;justify-content:space-between}
-@media(max-width:700px){.grid{grid-template-columns:1fr}main{padding-top:40px}.panel{padding:19px}h1{letter-spacing:-2px}footer{gap:12px;flex-wrap:wrap}}
-</style>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Clipforge">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23090a0e'/%3E%3Cpath d='M18 4 8 18h7l-1 10 10-14h-7z' fill='%23c7ff62'/%3E%3C/svg%3E">
+<meta name="description" content="Clipforge AI — a free, local autopilot that plans YouTube clips, edits them, writes the post, schedules it and makes the final call.">
+<meta name="robots" content="noindex,nofollow">
+<title>CLIPFORGE AI — automatic YouTube channel</title>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header>
- <div class="logo">CLIPFORGE<span> AI</span></div>
- <div class="status">● PERSONAL WORKSPACE</div>
+  <div class="logo">CLIPFORGE<span> AI</span></div>
+  <div class="hdr-right">
+    <button class="pill static" id="autopilotPill" type="button" data-act="toggle-run">
+      <span class="dot"></span><span id="autopilotPillText">AUTOPILOT</span>
+    </button>
+    <div class="pill static" title="Time until the next scheduled post">NEXT POST&nbsp;<b id="nextPost">—</b></div>
+  </div>
 </header>
+
 <main>
- <div class="tag">YOUR AI CREATOR STUDIO</div>
- <h1>Find the moment.<br><span>Forge the clip.</span></h1>
- <p class="sub">Your personal workspace for discovering highlights and creating short-form videos.</p>
+  <section class="hero">
+    <div class="tag">FREE · AUTOMATIC YOUTUBE CHANNEL</div>
+    <h1>It picks the moment.<br><span>It edits, posts and decides.</span></h1>
+    <p class="sub">Clipforge plans clips from a video, cuts the exact window, writes the title, hook, description and tags, then schedules it on your channel calendar. On full autopilot the AI makes the final call — you can always override it. Free, no account, and your data never leaves this browser.</p>
+    <div class="stats" id="stats"></div>
+  </section>
 
- <nav>
-  <button class="active" onclick="show('studio',this)">Studio</button>
-  <button onclick="show('queue',this)">Processing queue</button>
-  <button onclick="show('library',this)">Clip library</button>
- </nav>
+  <nav id="tabs">
+    <button data-view="autopilot" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span>Autopilot</span></button>
+    <button data-view="editor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h6"/></svg><span>Editor</span></button>
+    <button data-view="schedule"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg><span>Schedule</span></button>
+    <button data-view="library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16"/></svg><span>Library</span></button>
+    <button data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg><span>Settings</span></button>
+  </nav>
 
- <section id="studio">
-  <div class="grid">
-   <div class="panel">
-    <div class="tag">01 / VIDEO SOURCE</div>
-    <h2>Import a video</h2>
-    <label>VIDEO LINK</label>
-    <input id="url" placeholder="Paste YouTube or Twitch link">
-    <div class="options"><span>YouTube</span><span>Twitch</span><span>Direct video</span></div>
-    <label class="check"><input type="checkbox" id="rights"> I own this content or have permission to use it.</label>
-    <button class="primary" id="analyzeButton" onclick="analyze()">ANALYZE VIDEO →</button>
-    <div class="result" id="sourceResult"></div>
-    <p class="note">The processing engine is not connected yet. This interface does not download or process videos at this stage.</p>
-   </div>
-
-   <div class="panel">
-    <div class="tag">02 / CLIP SETTINGS</div>
-    <h2>Choose your output</h2>
-    <label>HIGHLIGHT TYPE</label>
-    <select id="style">
-     <option>Best moments</option>
-     <option>Funny moments</option>
-     <option>Gaming highlights</option>
-     <option>Educational moments</option>
-     <option>High-energy moments</option>
-    </select>
-    <label>CLIP LENGTH</label>
-    <select id="duration">
-     <option>30 seconds</option>
-     <option selected>45 seconds</option>
-     <option>60 seconds</option>
-     <option>90 seconds</option>
-    </select>
-    <label>VIDEO FORMAT</label>
-    <select id="format">
-     <option>Vertical 9:16</option>
-     <option>Square 1:1</option>
-     <option>Landscape 16:9</option>
-    </select>
-   </div>
+  <div class="banner" id="banner" hidden></div>
+  <div class="banner warn" id="storageWarn" hidden>
+    <div><b>This browser is not letting Clipforge save.</b> If you opened the file from Downloads, long-press <span class="mono">clipforge.html</span> → <b>Open with → Chrome</b>, or open it from a web address. Until then everything resets on reload — use <b>Export backup</b> to keep your work.</div>
   </div>
 
-  <div class="panel full">
-   <div class="tag">03 / ORIGINAL VIDEO CREATION</div>
-   <h2>Build from an idea</h2>
-   <textarea id="idea" placeholder="Describe the video you want to create..."></textarea>
-   <button class="primary" onclick="createIdea()">PREPARE VIDEO IDEA →</button>
-   <div class="result" id="ideaResult"></div>
-   <p class="note">AI video generation will require a connected generation service.</p>
-  </div>
- </section>
+  <section class="view" id="view-autopilot">
+    <div class="grid">
+      <div class="panel">
+        <div class="tag">01 / SOURCE</div>
+        <h2>Feed the autopilot</h2>
+        <label for="sourceInput">YouTube links — one per line</label>
+        <textarea id="sourceInput" rows="4" placeholder="https://www.youtube.com/watch?v=..."></textarea>
+        <label for="transcriptInput">Transcript or timestamped notes <span class="hint">optional · unlocks real highlight picking</span></label>
+        <textarea id="transcriptInput" rows="6" placeholder="0:00 welcome back to the channel&#10;1:24 so this is where it gets insane&#10;...&#10;(any format: h:mm:ss, [m:ss], or plain lines)"></textarea>
+        <label for="durationInput">Duration override <span class="hint">optional · used when the lookup is unavailable</span></label>
+        <input id="durationInput" placeholder="12:30">
+        <label class="check"><input type="checkbox" id="rightsCheck"> I own this content or have permission to publish clips from it.</label>
+        <button class="primary" id="runAutopilot" type="button" data-act="run">RUN AUTOPILOT →</button>
+        <div class="result" id="runStatus"></div>
+        <p class="note">The planner, edit, schedule and decision run locally. Posting happens through the publisher you connect in Settings — nothing is uploaded until then.</p>
+      </div>
 
- <section id="queue" style="display:none">
-  <div class="panel">
-   <div class="tag">PROCESSING</div>
-   <h2>Your queue</h2>
-   <p class="sub">No active jobs. Submitted jobs will appear here once the processing engine is connected.</p>
-  </div>
- </section>
+      <div class="panel">
+        <div class="tag">02 / CHANNEL BRAIN</div>
+        <h2>What it optimises for</h2>
+        <div id="brainSummary"></div>
+        <button class="ghost" type="button" data-act="goto" data-view-target="settings">ADJUST THE BRAIN →</button>
+        <p class="note">The brain scores every candidate moment against your content profile, then applies your score and confidence floors before it decides.</p>
+      </div>
+    </div>
 
- <section id="library" style="display:none">
-  <div class="panel">
-   <div class="tag">YOUR CONTENT</div>
-   <h2>Clip library</h2>
-   <p class="sub">Your finished clips will appear here after video processing is enabled.</p>
-  </div>
- </section>
+    <div id="runResults"></div>
 
- <footer><span>CLIPFORGE AI · BETA</span><span>BUILT FOR CREATORS</span></footer>
+    <div class="panel">
+      <div class="tag">03 / ORIGINAL VIDEO</div>
+      <h2>Plan a video from an idea</h2>
+      <textarea id="ideaInput" rows="3" placeholder="A 45 second short about why most people quit at week three..."></textarea>
+      <button class="primary" type="button" data-act="plan-idea">BUILD THE PLAN →</button>
+      <div class="result" id="ideaStatus"></div>
+      <p class="note">The AI writes the script plan — hook, beats, caption, description, tags — and schedules it like any other clip. It needs your render or publisher to become a finished video.</p>
+    </div>
+  </section>
+
+  <section class="view" id="view-editor" hidden>
+    <div class="panel">
+      <div class="tag">EDIT</div>
+      <h2>Clip editor</h2>
+      <label for="editorPick">Clip</label>
+      <select id="editorPick"></select>
+      <div id="editorBody"></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-schedule" hidden>
+    <div class="panel">
+      <div class="tag">SCHEDULE</div>
+      <h2>Publishing schedule</h2>
+      <p class="sub" id="scheduleSub"></p>
+      <div id="scheduleBody"></div>
+    </div>
+    <div class="panel">
+      <div class="tag">DECISION LOG</div>
+      <h2>What the AI decided, and why</h2>
+      <div id="logBody"></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-library" hidden>
+    <div class="panel">
+      <div class="tag">LIBRARY</div>
+      <h2>Published</h2>
+      <div id="libraryBody"></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-settings" hidden>
+    <div class="panel">
+      <div class="tag">CHANNEL</div>
+      <h2>Channel + brain</h2>
+      <div class="grid two">
+        <div>
+          <label for="setName">Channel name</label>
+          <input id="setName" autocomplete="off">
+          <label for="setHandle">Handle</label>
+          <input id="setHandle" placeholder="@clipforge" autocomplete="off">
+          <label for="setStyle">Content profile</label>
+          <select id="setStyle"></select>
+          <label for="setFormat">Output format</label>
+          <select id="setFormat"></select>
+          <label for="setLength">Clip length (seconds)</label>
+          <input id="setLength" type="number" min="10" max="180" step="5">
+          <label for="setBatch">Clips per run</label>
+          <input id="setBatch" type="number" min="1" max="6">
+        </div>
+        <div>
+          <label for="setAutonomy">Final decision</label>
+          <select id="setAutonomy">
+            <option value="auto">AI autopilot — the AI makes the final call</option>
+            <option value="review">AI proposes, I approve</option>
+            <option value="draft">Drafts only — never schedule</option>
+          </select>
+          <label for="setMinScore">Score floor <b id="scoreFloorOut"></b></label>
+          <input type="range" id="setMinScore" min="0" max="95" step="1">
+          <label for="setConfFloor">Confidence floor <b id="confFloorOut"></b></label>
+          <input type="range" id="setConfFloor" min="30" max="95" step="1">
+          <label>Posting days</label>
+          <div class="days" id="dayChips"></div>
+          <label for="setHours">Posting times (24h, comma separated)</label>
+          <input id="setHours" placeholder="09:00, 18:00" autocomplete="off">
+          <label for="setLead">Lead time before a slot (minutes)</label>
+          <input id="setLead" type="number" min="0" max="1440" step="5">
+        </div>
+      </div>
+      <button class="primary" type="button" data-act="save-settings">SAVE SETTINGS →</button>
+    </div>
+
+    <div class="panel">
+      <div class="tag">CONNECTIONS</div>
+      <h2>Lookup + publisher</h2>
+      <label for="setLookup">Video lookup endpoint</label>
+      <input id="setLookup" placeholder="https://your-worker.workers.dev/" autocomplete="off">
+      <p class="note">Accepts <span class="mono">POST {"url":"..."}</span> and returns <span class="mono">{"video":{"id","title","channel","duration","thumbnail"}}</span>. Used to fetch real titles and durations. If the browser cannot reach it — a different origin, offline, CORS — Clipforge falls back to YouTube's public oEmbed for the title, channel and thumbnail, and asks you for the duration.</p>
+      <label for="setPublish">Publisher endpoint</label>
+      <input id="setPublish" placeholder="https://your-worker.workers.dev/publish" autocomplete="off">
+      <p class="note">Accepts <span class="mono">POST</span> with the finished post and uploads it to YouTube using your channel's authorisation. Until it is set, clips that reach their slot are marked <b>ready</b> and wait for you.</p>
+      <button class="primary" type="button" data-act="save-connections">SAVE CONNECTIONS →</button>
+    </div>
+
+    <div class="panel">
+      <div class="tag">PRIVACY</div>
+      <h2>Only you</h2>
+      <p class="sub" id="lockState"></p>
+      <div id="lockControls"></div>
+    </div>
+
+    <div class="panel">
+      <div class="tag">DATA</div>
+      <h2>Export, import, reset</h2>
+      <p class="sub">Everything lives in this browser's storage. Export a JSON backup before clearing anything.</p>
+      <div class="actions">
+        <button type="button" data-act="export">EXPORT BACKUP</button>
+        <button type="button" data-act="import">IMPORT BACKUP</button>
+        <button type="button" class="danger" data-act="reset">RESET EVERYTHING</button>
+      </div>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+  </section>
+
+  <footer><span>CLIPFORGE AI · FREE BETA</span><span>LOCAL-FIRST · YOUR DATA STAYS IN THIS BROWSER</span></footer>
 </main>
-<script>
-const API_URL = "https://solitary-butterfly-7f69.nbarot224459.workers.dev/";
+<div class="toasts" id="toasts"></div>
 
-async function analyze() {
-    const url = document.getElementById('url').value.trim();
-    const box = document.getElementById('sourceResult');
-    const button = document.getElementById('analyzeButton');
+<div class="overlay" id="lock" hidden>
+  <div class="lock-card">
+    <div class="lock-logo">CLIPFORGE<span> AI</span></div>
+    <div class="tag">PRIVATE WORKSPACE</div>
+    <h2>Unlock your channel</h2>
+    <p class="muted">This device is locked with your PIN. Your clips, queue and decisions are encrypted on disk.</p>
+    <input id="lockPin" type="password" autocomplete="current-password" inputmode="numeric" placeholder="PIN">
+    <button class="primary" id="lockUnlock" type="button">UNLOCK →</button>
+    <p class="lock-error" id="lockError"></p>
+    <button class="lock-link" id="lockForget" type="button">I forgot my PIN — erase this device</button>
+  </div>
+</div>
 
-    box.style.display = 'block';
+<div class="overlay" id="askPin" hidden>
+  <div class="lock-card">
+    <div class="tag">ENCRYPTED BACKUP</div>
+    <h2>Enter the PIN</h2>
+    <p class="muted" id="askPinText">This backup is encrypted.</p>
+    <input id="askPinInput" type="password" autocomplete="off" inputmode="numeric" placeholder="PIN">
+    <button class="primary" id="askPinOk" type="button">OPEN BACKUP →</button>
+    <button class="lock-link" id="askPinCancel" type="button">Cancel</button>
+    <p class="lock-error" id="askPinError"></p>
+  </div>
+</div>
 
-    if (!url) {
-        box.textContent = 'Please enter a YouTube link.';
-        return;
-    }
-
-    if (!document.getElementById('rights').checked) {
-        box.textContent = 'Please confirm you have permission to use this content.';
-        return;
-    }
-
-    button.disabled = true;
-    button.textContent = 'ANALYZING...';
-    box.textContent = 'Connecting to YouTube...';
-
-    try {
-        const response = await fetch(API_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url })
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(data.error || 'Video lookup failed.');
-        }
-
-        const video = data.video;
-
-        box.innerHTML = '';
-
-        const heading = document.createElement('strong');
-        heading.textContent = 'VIDEO FOUND';
-
-        const details = document.createElement('p');
-        details.textContent =
-            video.title + ' | ' +
-            video.channel + ' | ' +
-            video.duration + ' | ' +
-            Number(video.views).toLocaleString() + ' views';
-
-        const note = document.createElement('p');
-        note.textContent =
-            'YouTube information retrieved. Actual AI clip processing is the next development stage.';
-
-        box.append(heading, details, note);
-
-    } catch (error) {
-        box.textContent = error.message;
-    } finally {
-        button.disabled = false;
-        button.textContent = 'ANALYZE VIDEO →';
-    }
-}
-
-function createIdea() {
-    alert('AI idea generation is coming soon.');
-}
-</script>
+<script src="app.js"></script>
+</body>
+</html>

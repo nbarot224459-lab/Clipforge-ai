@@ -1,0 +1,2250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#090a0e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Clipforge">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23090a0e'/%3E%3Cpath d='M18 4 8 18h7l-1 10 10-14h-7z' fill='%23c7ff62'/%3E%3C/svg%3E">
+<meta name="description" content="Clipforge AI — a free, local autopilot that plans YouTube clips, edits them, writes the post, schedules it and makes the final call.">
+<meta name="robots" content="noindex,nofollow">
+<title>CLIPFORGE AI — automatic YouTube channel</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html{scroll-behavior:smooth}
+body{margin:0;background:#090a0e;color:#f5f5f5;font-family:Inter,ui-sans-serif,system-ui,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit}
+a{color:#c7ff62}
+h1,h2,h3{letter-spacing:-.02em}
+header{min-height:70px;border-bottom:1px solid #252832;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 6%;flex-wrap:wrap;position:sticky;top:0;background:rgba(9,10,14,.92);backdrop-filter:blur(10px);z-index:20}
+.logo{font-weight:900;letter-spacing:3px;font-size:17px}
+.logo span{color:#c7ff62}
+.hdr-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:7px;border:1px solid #2c3038;background:#12151d;color:#aab0bb;border-radius:999px;padding:8px 13px;font-size:10px;letter-spacing:1.4px;cursor:pointer;text-transform:uppercase}
+.pill b{color:#f5f5f5;letter-spacing:0;font-size:11px;text-transform:none}
+.pill.on{color:#c7ff62;border-color:#3d4a26}
+.pill.off{color:#f0a06a;border-color:#4a3526}
+.pill.static{cursor:default}
+.dot{width:7px;height:7px;border-radius:50%;background:#6a7280;display:inline-block}
+.pill.on .dot{background:#c7ff62;box-shadow:0 0 0 4px rgba(199,255,98,.13);animation:pulse 2.4s infinite}
+.pill.off .dot{background:#f0a06a}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+main{max-width:1080px;margin:auto;padding:46px 22px 30px}
+.tag{color:#c7ff62;font-size:10px;letter-spacing:3px;text-transform:uppercase}
+.hero h1{font-size:clamp(34px,6.4vw,60px);line-height:1.04;letter-spacing:-.045em;margin:16px 0 14px}
+.hero h1 span{color:#c7ff62}
+.sub{color:#9297a3;font-size:14px;line-height:1.7;margin:0;max-width:660px}
+.hint{color:#6b7382;font-weight:400;letter-spacing:0;font-size:10px;text-transform:none}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.stat{border:1px solid #262b35;background:#0e1117;border-radius:9px;padding:10px 14px;min-width:96px}
+.stat b{display:block;font-size:19px;letter-spacing:-.02em}
+.stat span{font-size:9px;letter-spacing:1.6px;color:#7c8390;text-transform:uppercase}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:32px 0 20px;border-bottom:1px solid #1e222a;padding-bottom:12px}
+nav button{background:transparent;color:#aab0bb;border:1px solid #343a47;border-radius:7px;padding:10px 15px;font-size:11px;letter-spacing:1px;cursor:pointer;text-transform:uppercase;transition:.15s}
+nav button:hover{color:#fff;border-color:#4b5364}
+nav button.active{color:#c7ff62;border-color:#c7ff62;background:rgba(199,255,98,.05)}
+.banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid #4a3f22;background:#171308;color:#e8d9a8;border-radius:9px;padding:12px 15px;font-size:12px;line-height:1.6;margin-bottom:18px}
+.banner b{color:#ffd37a}
+.banner.warn{border-color:#5d3a26;background:#181007;color:#ffd9bd}
+.banner.warn b{color:#ffb37a}
+.banner .mono{font-size:11px;color:#ffe6cf}
+.panel{background:#12151d;border:1px solid #292e39;border-radius:13px;padding:24px}
+.panel + .panel{margin-top:18px}
+.grid{display:grid;grid-template-columns:1.15fr .85fr;gap:18px}
+.grid.two{grid-template-columns:1fr 1fr;gap:26px}
+h2{font-size:17px;margin:8px 0 18px}
+label{display:block;color:#a5aab5;font-size:10px;letter-spacing:1.2px;margin:18px 0 8px;text-transform:uppercase}
+label.plain{text-transform:none;letter-spacing:0;font-size:12px;color:#b6bcc7}
+input,select,textarea{width:100%;background:#090b10;border:1px solid #343a47;border-radius:7px;padding:12px 13px;color:#fff;font-size:13px;outline:none;font-family:inherit}
+input:focus,select:focus,textarea:focus{border-color:#7f9a3f;box-shadow:0 0 0 3px rgba(199,255,98,.07)}
+textarea{resize:vertical;min-height:84px;line-height:1.6}
+input[type=range]{padding:0;border:0;background:transparent;box-shadow:none;accent-color:#c7ff62;cursor:pointer}
+.check{display:flex;align-items:flex-start;gap:9px;color:#aab0bb;font-size:11px;line-height:1.55;margin-top:18px;letter-spacing:0;text-transform:none}
+.check input{width:auto;margin:2px 0 0;accent-color:#c7ff62}
+.primary{width:100%;margin-top:20px;background:#c7ff62;color:#10130b;border:0;border-radius:7px;padding:14px;font-weight:800;letter-spacing:1.2px;font-size:11px;cursor:pointer;text-transform:uppercase;transition:.15s}
+.primary:hover{background:#d6ff8a}
+.primary:disabled{opacity:.55;cursor:progress}
+.ghost{width:100%;margin-top:14px;background:#1b2029;border:1px solid #3b4250;color:#dfe3ea;border-radius:7px;padding:12px;font-size:10px;letter-spacing:1.2px;cursor:pointer;text-transform:uppercase}
+.ghost:hover{border-color:#5b6473;color:#fff}
+.ghost.small{width:auto;margin:0;padding:9px 13px}
+.danger{background:#2a1519;border-color:#5d2b33;color:#ff9aa6}
+.note{color:#747c8a;font-size:11px;line-height:1.65;margin:14px 0 0}
+.result{display:none;margin-top:16px;padding:13px;border:1px solid #454d5b;border-radius:8px;color:#d9f7a3;font-size:12px;line-height:1.65;background:#0d1109;word-break:break-word}
+.result.show{display:block}
+.muted{color:#8b93a1;font-size:12px;line-height:1.6}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px dashed #232831;font-size:12px}
+.kv:last-child{border-bottom:0}
+.kv span{color:#7f8794;font-size:9px;letter-spacing:1.6px;text-transform:uppercase;padding-top:2px}
+.kv b{text-align:right;font-weight:600;color:#e6e9ee}
+.stack{margin-top:18px;display:grid;gap:14px}
+.item{display:grid;grid-template-columns:190px 1fr;gap:16px;border:1px solid #262b35;border-radius:11px;background:#0e1117;padding:13px}
+.item:first-of-type{margin-top:0}
+.thumb{position:relative;border-radius:8px;overflow:hidden;background:#1a1e26;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;color:#5d6572;font-size:10px;letter-spacing:1px}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb .len{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.82);color:#fff;font-size:10px;padding:2px 6px;border-radius:4px}
+.item-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px}
+.item h3{margin:0 0 6px;font-size:14px;line-height:1.4}
+.score{height:5px;border-radius:3px;background:#1e232c;overflow:hidden;margin:9px 0 4px}
+.score span{display:block;height:100%;background:linear-gradient(90deg,#7d9a3f,#c7ff62)}
+.score-meta{display:flex;justify-content:space-between;color:#7c8390;font-size:10px;letter-spacing:.5px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font-size:10px;color:#a9b0bc;border:1px solid #303743;border-radius:5px;padding:4px 8px;background:#12151c}
+.chip.solid{color:#c7ff62;border-color:#3d4a26;background:rgba(199,255,98,.06)}
+.reasons{margin:11px 0 0;padding:0;list-style:none;display:grid;gap:5px}
+.reasons li{color:#8d95a3;font-size:11px;line-height:1.55;padding-left:13px;position:relative}
+.reasons li:before{content:"";position:absolute;left:0;top:6px;width:5px;height:5px;border-radius:50%;background:#4a5a2c}
+.actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:13px}
+.actions button{background:#1b2029;border:1px solid #3b4250;color:#e2e6ec;border-radius:6px;padding:8px 11px;font-size:10px;letter-spacing:1px;cursor:pointer;text-transform:uppercase}
+.actions button:hover{border-color:#5f6878;color:#fff}
+.actions button.go{background:#c7ff62;border-color:#c7ff62;color:#10130b;font-weight:800}
+.row-side button{background:#1b2029;border:1px solid #3b4250;color:#e2e6ec;border-radius:6px;padding:8px 11px;font-size:10px;letter-spacing:1px;cursor:pointer;text-transform:uppercase;white-space:nowrap;font-family:inherit}
+.row-side button:hover{border-color:#5f6878;color:#fff}
+.row-side button.go{background:#c7ff62;border-color:#c7ff62;color:#10130b;font-weight:800}
+.status-chip{font-size:9px;letter-spacing:1.4px;padding:4px 8px;border-radius:4px;border:1px solid #333a46;color:#aab0bb;text-transform:uppercase;white-space:nowrap}
+.s-review{color:#f6c95a;border-color:#5c4a1e;background:rgba(246,201,90,.07)}
+.s-held{color:#ffa478;border-color:#5a3524;background:rgba(255,164,120,.07)}
+.s-scheduled{color:#8ec2ff;border-color:#2c4260;background:rgba(142,194,255,.07)}
+.s-ready{color:#c7ff62;border-color:#3d4a26;background:rgba(199,255,98,.07)}
+.s-published{color:#8ef0b6;border-color:#26493a;background:rgba(142,240,182,.07)}
+.s-failed{color:#ff8b98;border-color:#5b2b33;background:rgba(255,139,152,.07)}
+.s-rejected{color:#8b93a1;border-color:#31363f}
+.row{display:grid;grid-template-columns:122px 1fr auto;gap:14px;align-items:center;border-bottom:1px solid #1e222a;padding:13px 0}
+.row:last-child{border-bottom:0}
+.row-time b{display:block;font-size:12px;letter-spacing:.3px}
+.row-time span{color:#c7ff62;font-size:11px}
+.row-main b{display:block;font-size:13px;font-weight:600;margin-bottom:4px;line-height:1.45}
+.row-main .muted{font-size:11px}
+.row-side{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.group-title{font-size:9px;letter-spacing:2px;color:#7c8390;text-transform:uppercase;margin:20px 0 2px}
+.group-title:first-child{margin-top:0}
+.cd{color:#c7ff62}
+.empty{border:1px dashed #2f3541;border-radius:9px;padding:26px;text-align:center;color:#7c8390;font-size:12px;line-height:1.7}
+.editor-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:16px}
+.frame{position:relative;width:100%;aspect-ratio:16/9;border-radius:9px;overflow:hidden;background:#05070a;border:1px solid #262b35}
+.frame.v916{aspect-ratio:9/16;max-height:430px;margin:0 auto}
+.frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.frame.placeholder{display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:#6f7785;font-size:11px;line-height:1.6}
+.trims{margin-top:16px}
+.trims .marks{display:flex;justify-content:space-between;color:#9aa2ae;font-size:10px;letter-spacing:1px;margin-bottom:6px}
+.decision{border:1px solid #262c35;border-radius:8px;background:#0c0f14;padding:13px;margin-top:16px}
+.decision > b{font-size:9px;letter-spacing:2px;color:#c7ff62}
+details{margin-top:14px;border-top:1px solid #20252d;padding-top:10px}
+summary{cursor:pointer;color:#8d95a3;font-size:11px;letter-spacing:1px;text-transform:uppercase}
+.seg{color:#8b93a1;font-size:11px;line-height:1.6;margin:8px 0 0}
+.seg b{color:#c7ff62;font-weight:600;font-family:ui-monospace,Menlo,monospace;font-size:10px;margin-right:7px}
+.days{display:flex;flex-wrap:wrap;gap:6px}
+.days button{background:#12151c;border:1px solid #343a47;color:#8f97a4;border-radius:6px;padding:8px 10px;font-size:10px;letter-spacing:1px;cursor:pointer}
+.days button.on{color:#c7ff62;border-color:#c7ff62;background:rgba(199,255,98,.07)}
+.log{display:grid;gap:9px;max-height:420px;overflow:auto;padding-right:4px}
+.log-entry{display:grid;grid-template-columns:66px 1fr;gap:10px;font-size:11px;line-height:1.55;color:#9aa2ae;border-bottom:1px dashed #1e222a;padding-bottom:9px}
+.log-entry b{color:#c7ff62;font-weight:600;font-size:10px;letter-spacing:.6px}
+.log-entry span{color:#7c8390;font-size:10px}
+footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e7b;font-size:9px;letter-spacing:2px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;text-transform:uppercase}
+.overlay{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:22px;background:radial-gradient(circle at 50% 0%,#12161f 0%,#090a0e 62%)}
+.lock-card{width:100%;max-width:400px;background:#12151d;border:1px solid #2b3140;border-radius:14px;padding:28px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.lock-logo{font-weight:900;letter-spacing:3px;font-size:15px;margin-bottom:18px}
+.lock-logo span{color:#c7ff62}
+.lock-card h2{margin:8px 0 10px;font-size:20px}
+.lock-card .muted{margin:0 0 4px}
+.lock-card input{margin-top:16px;letter-spacing:3px;font-size:16px;text-align:center}
+.lock-error{color:#ff9aa6;font-size:11px;line-height:1.5;margin:10px 0 0;min-height:14px}
+.lock-link{display:block;width:100%;margin-top:14px;background:transparent;border:0;color:#757d8b;font-size:10px;letter-spacing:1px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.lock-link:hover{color:#c3cad6}
+.toasts{position:fixed;right:18px;bottom:18px;display:grid;gap:8px;z-index:120;max-width:320px}
+.toast{background:#161b23;border:1px solid #3b4250;border-left:3px solid #c7ff62;color:#e6e9ee;border-radius:7px;padding:11px 14px;font-size:12px;line-height:1.5;box-shadow:0 12px 30px rgba(0,0,0,.45);animation:slideIn .18s ease-out}
+@keyframes slideIn{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:#2d333d;border-radius:6px}
+::-webkit-scrollbar-track{background:transparent}
+#tabs svg{display:none}
+
+@media(max-width:860px){
+  .grid,.grid.two,.editor-grid{grid-template-columns:1fr}
+  .item{grid-template-columns:1fr}
+  .thumb{aspect-ratio:16/9}
+  .row{grid-template-columns:1fr;gap:10px}
+  .row-side{justify-content:flex-start}
+  main{padding-top:26px}
+  .panel{padding:17px}
+
+  body{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+  main{max-width:100%;padding-left:14px;padding-right:14px}
+  header{min-height:0;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;gap:8px}
+  .logo{font-size:14px;letter-spacing:2px}
+  .pill{padding:7px 10px;font-size:9px;letter-spacing:1px}
+  .pill b{font-size:10px}
+  .hero h1{font-size:clamp(27px,8.4vw,38px);letter-spacing:-1.6px;margin:12px 0 10px}
+  .sub{font-size:12.5px;line-height:1.65}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:16px}
+  .stat{padding:8px 9px;min-width:0;border-radius:8px}
+  .stat b{font-size:16px}
+  .stat span{font-size:8px;letter-spacing:1.1px}
+
+  /* app-style bottom tab bar */
+  #tabs{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0;padding:5px 5px calc(5px + env(safe-area-inset-bottom));background:rgba(10,12,16,.97);backdrop-filter:blur(14px);border-top:1px solid #232a35;border-bottom:0;display:grid;grid-template-columns:repeat(5,1fr);gap:2px}
+  #tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:transparent;padding:6px 2px;font-size:8.5px;letter-spacing:.4px;min-height:50px;border-radius:10px;color:#8b93a1}
+  #tabs button.active{background:rgba(199,255,98,.09);color:#c7ff62;border:0}
+  #tabs svg{display:block;width:20px;height:20px}
+
+  /* iOS zooms the page when a focused field is under 16px */
+  input,select,textarea{font-size:16px}
+  .primary{padding:15px;font-size:11.5px;min-height:50px}
+  .ghost{min-height:46px}
+  .actions button{min-height:42px;flex:1 1 auto}
+  .row-side button{min-height:42px;flex:1 1 auto;justify-content:center}
+  .item{padding:11px;gap:11px}
+  .frame.v916{max-height:none}
+  .editor-grid{gap:18px}
+  .toasts{left:14px;right:14px;bottom:calc(80px + env(safe-area-inset-bottom));max-width:none}
+  .overlay{padding:14px}
+  .lock-card{padding:22px}
+  .lock-card input{font-size:16px;padding:14px}
+  footer{display:none}
+}
+
+@media(max-width:390px){
+  .pill:first-of-type span:last-child{letter-spacing:0}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  #tabs button{font-size:8px;letter-spacing:0}
+  .item{padding:10px}
+}
+
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">CLIPFORGE<span> AI</span></div>
+  <div class="hdr-right">
+    <button class="pill static" id="autopilotPill" type="button" data-act="toggle-run">
+      <span class="dot"></span><span id="autopilotPillText">AUTOPILOT</span>
+    </button>
+    <div class="pill static" title="Time until the next scheduled post">NEXT POST&nbsp;<b id="nextPost">—</b></div>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="tag">FREE · AUTOMATIC YOUTUBE CHANNEL</div>
+    <h1>It picks the moment.<br><span>It edits, posts and decides.</span></h1>
+    <p class="sub">Clipforge plans clips from a video, cuts the exact window, writes the title, hook, description and tags, then schedules it on your channel calendar. On full autopilot the AI makes the final call — you can always override it. Free, no account, and your data never leaves this browser.</p>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <nav id="tabs">
+    <button data-view="autopilot" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span>Autopilot</span></button>
+    <button data-view="editor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h6"/></svg><span>Editor</span></button>
+    <button data-view="schedule"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg><span>Schedule</span></button>
+    <button data-view="library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16"/></svg><span>Library</span></button>
+    <button data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg><span>Settings</span></button>
+  </nav>
+
+  <div class="banner" id="banner" hidden></div>
+  <div class="banner warn" id="storageWarn" hidden>
+    <div><b>This browser is not letting Clipforge save.</b> If you opened the file from Downloads, long-press <span class="mono">clipforge.html</span> → <b>Open with → Chrome</b>, or open it from a web address. Until then everything resets on reload — use <b>Export backup</b> to keep your work.</div>
+  </div>
+
+  <section class="view" id="view-autopilot">
+    <div class="grid">
+      <div class="panel">
+        <div class="tag">01 / SOURCE</div>
+        <h2>Feed the autopilot</h2>
+        <label for="sourceInput">YouTube links — one per line</label>
+        <textarea id="sourceInput" rows="4" placeholder="https://www.youtube.com/watch?v=..."></textarea>
+        <label for="transcriptInput">Transcript or timestamped notes <span class="hint">optional · unlocks real highlight picking</span></label>
+        <textarea id="transcriptInput" rows="6" placeholder="0:00 welcome back to the channel&#10;1:24 so this is where it gets insane&#10;...&#10;(any format: h:mm:ss, [m:ss], or plain lines)"></textarea>
+        <label for="durationInput">Duration override <span class="hint">optional · used when the lookup is unavailable</span></label>
+        <input id="durationInput" placeholder="12:30">
+        <label class="check"><input type="checkbox" id="rightsCheck"> I own this content or have permission to publish clips from it.</label>
+        <button class="primary" id="runAutopilot" type="button" data-act="run">RUN AUTOPILOT →</button>
+        <div class="result" id="runStatus"></div>
+        <p class="note">The planner, edit, schedule and decision run locally. Posting happens through the publisher you connect in Settings — nothing is uploaded until then.</p>
+      </div>
+
+      <div class="panel">
+        <div class="tag">02 / CHANNEL BRAIN</div>
+        <h2>What it optimises for</h2>
+        <div id="brainSummary"></div>
+        <button class="ghost" type="button" data-act="goto" data-view-target="settings">ADJUST THE BRAIN →</button>
+        <p class="note">The brain scores every candidate moment against your content profile, then applies your score and confidence floors before it decides.</p>
+      </div>
+    </div>
+
+    <div id="runResults"></div>
+
+    <div class="panel">
+      <div class="tag">03 / ORIGINAL VIDEO</div>
+      <h2>Plan a video from an idea</h2>
+      <textarea id="ideaInput" rows="3" placeholder="A 45 second short about why most people quit at week three..."></textarea>
+      <button class="primary" type="button" data-act="plan-idea">BUILD THE PLAN →</button>
+      <div class="result" id="ideaStatus"></div>
+      <p class="note">The AI writes the script plan — hook, beats, caption, description, tags — and schedules it like any other clip. It needs your render or publisher to become a finished video.</p>
+    </div>
+  </section>
+
+  <section class="view" id="view-editor" hidden>
+    <div class="panel">
+      <div class="tag">EDIT</div>
+      <h2>Clip editor</h2>
+      <label for="editorPick">Clip</label>
+      <select id="editorPick"></select>
+      <div id="editorBody"></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-schedule" hidden>
+    <div class="panel">
+      <div class="tag">SCHEDULE</div>
+      <h2>Publishing schedule</h2>
+      <p class="sub" id="scheduleSub"></p>
+      <div id="scheduleBody"></div>
+    </div>
+    <div class="panel">
+      <div class="tag">DECISION LOG</div>
+      <h2>What the AI decided, and why</h2>
+      <div id="logBody"></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-library" hidden>
+    <div class="panel">
+      <div class="tag">LIBRARY</div>
+      <h2>Published</h2>
+      <div id="libraryBody"></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-settings" hidden>
+    <div class="panel">
+      <div class="tag">CHANNEL</div>
+      <h2>Channel + brain</h2>
+      <div class="grid two">
+        <div>
+          <label for="setName">Channel name</label>
+          <input id="setName" autocomplete="off">
+          <label for="setHandle">Handle</label>
+          <input id="setHandle" placeholder="@clipforge" autocomplete="off">
+          <label for="setStyle">Content profile</label>
+          <select id="setStyle"></select>
+          <label for="setFormat">Output format</label>
+          <select id="setFormat"></select>
+          <label for="setLength">Clip length (seconds)</label>
+          <input id="setLength" type="number" min="10" max="180" step="5">
+          <label for="setBatch">Clips per run</label>
+          <input id="setBatch" type="number" min="1" max="6">
+        </div>
+        <div>
+          <label for="setAutonomy">Final decision</label>
+          <select id="setAutonomy">
+            <option value="auto">AI autopilot — the AI makes the final call</option>
+            <option value="review">AI proposes, I approve</option>
+            <option value="draft">Drafts only — never schedule</option>
+          </select>
+          <label for="setMinScore">Score floor <b id="scoreFloorOut"></b></label>
+          <input type="range" id="setMinScore" min="0" max="95" step="1">
+          <label for="setConfFloor">Confidence floor <b id="confFloorOut"></b></label>
+          <input type="range" id="setConfFloor" min="30" max="95" step="1">
+          <label>Posting days</label>
+          <div class="days" id="dayChips"></div>
+          <label for="setHours">Posting times (24h, comma separated)</label>
+          <input id="setHours" placeholder="09:00, 18:00" autocomplete="off">
+          <label for="setLead">Lead time before a slot (minutes)</label>
+          <input id="setLead" type="number" min="0" max="1440" step="5">
+        </div>
+      </div>
+      <button class="primary" type="button" data-act="save-settings">SAVE SETTINGS →</button>
+    </div>
+
+    <div class="panel">
+      <div class="tag">CONNECTIONS</div>
+      <h2>Lookup + publisher</h2>
+      <label for="setLookup">Video lookup endpoint</label>
+      <input id="setLookup" placeholder="https://your-worker.workers.dev/" autocomplete="off">
+      <p class="note">Accepts <span class="mono">POST {"url":"..."}</span> and returns <span class="mono">{"video":{"id","title","channel","duration","thumbnail"}}</span>. Used to fetch real titles and durations. If the browser cannot reach it — a different origin, offline, CORS — Clipforge falls back to YouTube's public oEmbed for the title, channel and thumbnail, and asks you for the duration.</p>
+      <label for="setPublish">Publisher endpoint</label>
+      <input id="setPublish" placeholder="https://your-worker.workers.dev/publish" autocomplete="off">
+      <p class="note">Accepts <span class="mono">POST</span> with the finished post and uploads it to YouTube using your channel's authorisation. Until it is set, clips that reach their slot are marked <b>ready</b> and wait for you.</p>
+      <button class="primary" type="button" data-act="save-connections">SAVE CONNECTIONS →</button>
+    </div>
+
+    <div class="panel">
+      <div class="tag">PRIVACY</div>
+      <h2>Only you</h2>
+      <p class="sub" id="lockState"></p>
+      <div id="lockControls"></div>
+    </div>
+
+    <div class="panel">
+      <div class="tag">DATA</div>
+      <h2>Export, import, reset</h2>
+      <p class="sub">Everything lives in this browser's storage. Export a JSON backup before clearing anything.</p>
+      <div class="actions">
+        <button type="button" data-act="export">EXPORT BACKUP</button>
+        <button type="button" data-act="import">IMPORT BACKUP</button>
+        <button type="button" class="danger" data-act="reset">RESET EVERYTHING</button>
+      </div>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+  </section>
+
+  <footer><span>CLIPFORGE AI · FREE BETA</span><span>LOCAL-FIRST · YOUR DATA STAYS IN THIS BROWSER</span></footer>
+</main>
+<div class="toasts" id="toasts"></div>
+
+<div class="overlay" id="lock" hidden>
+  <div class="lock-card">
+    <div class="lock-logo">CLIPFORGE<span> AI</span></div>
+    <div class="tag">PRIVATE WORKSPACE</div>
+    <h2>Unlock your channel</h2>
+    <p class="muted">This device is locked with your PIN. Your clips, queue and decisions are encrypted on disk.</p>
+    <input id="lockPin" type="password" autocomplete="current-password" inputmode="numeric" placeholder="PIN">
+    <button class="primary" id="lockUnlock" type="button">UNLOCK →</button>
+    <p class="lock-error" id="lockError"></p>
+    <button class="lock-link" id="lockForget" type="button">I forgot my PIN — erase this device</button>
+  </div>
+</div>
+
+<div class="overlay" id="askPin" hidden>
+  <div class="lock-card">
+    <div class="tag">ENCRYPTED BACKUP</div>
+    <h2>Enter the PIN</h2>
+    <p class="muted" id="askPinText">This backup is encrypted.</p>
+    <input id="askPinInput" type="password" autocomplete="off" inputmode="numeric" placeholder="PIN">
+    <button class="primary" id="askPinOk" type="button">OPEN BACKUP →</button>
+    <button class="lock-link" id="askPinCancel" type="button">Cancel</button>
+    <p class="lock-error" id="askPinError"></p>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ------------------------------------------------------------------ *
+   *  Small helpers
+   * ------------------------------------------------------------------ */
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+  const pad = n => String(n).padStart(2, '0');
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const nowIso = () => new Date().toISOString();
+  const pct = x => Math.round(x * 100) + '%';
+  const titleCase = s => String(s).replace(/\b[a-z]/g, c => c.toUpperCase());
+  const truncate = (s, n) => (String(s).length <= n ? String(s) : String(s).slice(0, n - 1).trimEnd() + '…');
+  const uniq = arr => Array.from(new Set(arr));
+  const wordCount = s => String(s).split(/\s+/).filter(Boolean).length;
+  const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return Math.abs(h); };
+
+  const fmtStamp = sec => {
+    sec = Math.max(0, Math.round(sec || 0));
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+  };
+  const fmtDay = iso => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const fmtClock = iso => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const fmtLen = sec => fmtStamp(sec);
+
+  const humanGap = ms => {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
+    if (d) return `${d}d ${h % 24}h`;
+    if (h) return `${h}h ${m % 60}m`;
+    if (m) return `${m}m ${s % 60}s`;
+    return `${s}s`;
+  };
+
+  function toast(text) {
+    const wrap = $('#toasts');
+    if (!wrap) return;
+    const node = document.createElement('div');
+    node.className = 'toast';
+    node.textContent = text;
+    wrap.appendChild(node);
+    setTimeout(() => node.remove(), 4600);
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Content profiles
+   * ------------------------------------------------------------------ */
+  const STYLES = {
+    best: {
+      label: 'Best moments',
+      ideal: [28, 70],
+      words: { insane: 4, crazy: 3, unbelievable: 4, 'no way': 4, wait: 2, best: 3, never: 2, first: 2, huge: 2, actually: 1, watch: 1, moment: 2, insane: 4, finally: 3, impossible: 3 },
+      tags: ['highlights', 'bestmoments'],
+    },
+    funny: {
+      label: 'Funny moments',
+      ideal: [20, 55],
+      words: { lol: 5, laugh: 5, laughing: 4, joke: 4, funny: 4, bro: 2, meme: 3, dying: 3, 'i can t': 2, wait: 2, seriously: 2, awkward: 3, 'what is happening': 4 },
+      tags: ['funny', 'comedy'],
+    },
+    gaming: {
+      label: 'Gaming highlights',
+      ideal: [20, 50],
+      words: { clutch: 4, kill: 3, ace: 3, gg: 2, boss: 3, 'one shot': 4, comeback: 3, win: 2, fail: 2, glitch: 3, insane: 3, 'no way': 3, again: 1 },
+      tags: ['gaming', 'gameplay'],
+    },
+    education: {
+      label: 'Educational moments',
+      ideal: [35, 90],
+      words: { because: 2, reason: 2, means: 2, example: 2, step: 2, learn: 3, how: 2, why: 2, mistake: 3, principle: 3, remember: 2, important: 2, understand: 2 },
+      tags: ['learn', 'explained'],
+    },
+    energy: {
+      label: 'High-energy moments',
+      ideal: [15, 40],
+      words: { go: 2, fast: 2, hype: 3, 'let s': 2, now: 1, push: 2, insane: 3, loud: 2, energy: 3, move: 2, harder: 2, again: 1 },
+      tags: ['energy', 'hype'],
+    },
+  };
+
+  const FORMATS = { '9:16': 'Vertical 9:16', '1:1': 'Square 1:1', '16:9': 'Landscape 16:9' };
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  const TITLE_TEMPLATES = {
+    best: ['The moment everything changed: {kw}', 'You cannot skip this part — {kw}', 'This is the {kw} moment'],
+    funny: ['I cannot believe {kw} happened', 'This {kw} moment broke me', 'Wait for the {kw} part'],
+    gaming: ['{kw} — the clutch of the run', 'This {kw} play changed the game', 'Nobody expected this {kw}'],
+    education: ['{kw}, explained in {len} seconds', 'The {kw} mistake almost everyone makes', 'How {kw} actually works'],
+    energy: ['{kw} — all gas, no brakes', 'Turn this up: {kw}', 'This is the {kw} moment'],
+  };
+
+  const HOOK_TEMPLATES = {
+    best: ['Nobody saw this coming.', 'Wait for it…', 'This is the part everyone replays.'],
+    funny: ['I was not ready for this.', 'This should not be this funny.', 'Watch what happens next.'],
+    gaming: ['That was not supposed to work.', 'One chance. One play.', 'This is why you never quit.'],
+    education: ['Most people get this wrong.', 'Here is the part that actually matters.', 'This is simpler than it looks.'],
+    energy: ['Do not blink.', 'This is the moment it flips.', 'All gas from here.'],
+  };
+
+  const STOP = new Set((`a an the and or but if then than that this these those i you he she it we they me him her them my your our their is are was were be been being am do does did doing have has had having of to in on at by for with about as from into over after before so just very really too also not no yes what when where which who whom why how can could should would will shall may might must there here thing things like actually basically literally okay ok yeah right now get got going go well everyone everybody somebody someone whole part parts way ways today tonight video videos channel channels stream streams quick recap watch watching look looks make makes made take takes took give gives gave change changed changes work works worked build builds built copy copied honestly anyway almost perhaps maybe still even every each much many more most less least only own same different first last next few lot lots entire entirely back gonna wanna stuff kind sort little big`).split(/\s+/));
+
+  /* ------------------------------------------------------------------ *
+   *  State + persistence
+   * ------------------------------------------------------------------ */
+  const KEY = 'clipforge.ai.v2';
+
+  function fresh() {
+    return {
+      version: 2,
+      channel: {
+        name: 'My Clip Channel',
+        handle: '@clipforge',
+        style: 'best',
+        format: '9:16',
+        length: 45,
+        batch: 3,
+        autonomy: 'auto',
+        minScore: 55,
+        confidenceFloor: 0.62,
+        days: [0, 1, 2, 3, 4, 5, 6],
+        hours: ['09:00', '18:00'],
+        leadMinutes: 30,
+        lookup: 'https://solitary-butterfly-7f69.nbarot224459.workers.dev/',
+        publish: '',
+        running: true,
+      },
+      items: [],
+      log: [],
+    };
+  }
+
+  function migrate(raw) {
+    const base = fresh();
+    if (!raw || typeof raw !== 'object') return base;
+    const ch = Object.assign(base.channel, raw.channel && typeof raw.channel === 'object' ? raw.channel : {});
+    ch.days = Array.isArray(ch.days) && ch.days.length ? ch.days.filter(d => d >= 0 && d <= 6) : base.channel.days;
+    ch.hours = Array.isArray(ch.hours) && ch.hours.length ? ch.hours : base.channel.hours;
+    ch.length = clamp(Number(ch.length) || 45, 10, 180);
+    ch.batch = clamp(Number(ch.batch) || 3, 1, 6);
+    ch.minScore = clamp(Number(ch.minScore) || 0, 0, 95);
+    ch.confidenceFloor = clamp(Number(ch.confidenceFloor) || 0.62, 0.3, 0.98);
+    ch.leadMinutes = clamp(Number(ch.leadMinutes) || 0, 0, 1440);
+    if (!STYLES[ch.style]) ch.style = 'best';
+    if (!FORMATS[ch.format]) ch.format = '9:16';
+    if (!['auto', 'review', 'draft'].includes(ch.autonomy)) ch.autonomy = 'auto';
+
+    const items = Array.isArray(raw.items) ? raw.items.filter(i => i && i.id && i.source) : [];
+    items.forEach(i => {
+      i.status = i.status || 'review';
+      i.tags = Array.isArray(i.tags) ? i.tags : [];
+      i.segments = Array.isArray(i.segments) ? i.segments : [];
+      i.decision = i.decision || { verdict: 'review', reasons: [], at: i.createdAt || nowIso() };
+    });
+
+    return {
+      version: 2,
+      channel: ch,
+      items,
+      log: Array.isArray(raw.log) ? raw.log.filter(l => l && l.text).slice(0, 200) : [],
+    };
+  }
+
+  /* ---- private vault: optional PIN-encrypted storage ---- */
+  const subtle = (window.crypto && window.crypto.subtle) || null;
+
+  function b64(buf) {
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function unb64(text) {
+    const bin = atob(String(text));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function deriveKey(pin, saltB64) {
+    const base = await subtle.importKey('raw', new TextEncoder().encode(String(pin)), 'PBKDF2', false, ['deriveKey']);
+    return subtle.deriveKey(
+      { name: 'PBKDF2', salt: unb64(saltB64), iterations: 150000, hash: 'SHA-256' },
+      base,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  async function encryptWith(key, value) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(value)));
+    return { iv: b64(iv), ct: b64(ct) };
+  }
+
+  async function decryptWith(key, ivB64, ctB64) {
+    const pt = await subtle.decrypt({ name: 'AES-GCM', iv: unb64(ivB64) }, key, unb64(ctB64));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+
+  let state = fresh();
+  let sessionKey = null;
+  let sessionSalt = '';
+  let saveTimer = null;
+
+  // Some Android file managers open .html on an opaque origin where storage throws.
+  let storageOk = true;
+  try {
+    localStorage.setItem('__cf_probe', '1');
+    localStorage.removeItem('__cf_probe');
+  } catch (err) {
+    storageOk = false;
+  }
+
+  function storageBlocked() {
+    const el = $('#storageWarn');
+    if (el) el.hidden = false;
+  }
+
+  function readVault() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (!raw) return { kind: 'empty' };
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.enc) return { kind: 'encrypted', blob: parsed };
+      if (parsed && parsed.state) return { kind: 'plain', data: parsed.state };
+      return { kind: 'plain', data: parsed };
+    } catch (err) {
+      return { kind: 'empty' };
+    }
+  }
+
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      try {
+        if (sessionKey) {
+          const sealed = await encryptWith(sessionKey, state);
+          localStorage.setItem(KEY, JSON.stringify({ enc: true, v: 2, salt: sessionSalt, iv: sealed.iv, ct: sealed.ct }));
+        } else {
+          localStorage.setItem(KEY, JSON.stringify({ enc: false, v: 2, state }));
+        }
+      } catch (err) {
+        storageOk = false;
+        storageBlocked();
+        toast('This browser is not letting Clipforge save — see the bar at the top.');
+      }
+    }, 120);
+  }
+
+  function log(kind, itemId, text) {
+    state.log.unshift({ id: uid(), at: nowIso(), kind, itemId: itemId || '', text });
+    state.log = state.log.slice(0, 200);
+  }
+
+  const byId = id => state.items.find(i => i.id === id) || null;
+
+  /* ------------------------------------------------------------------ *
+   *  Time + duration parsing
+   * ------------------------------------------------------------------ */
+  function parseDuration(value) {
+    if (value == null) return 0;
+    if (typeof value === 'number') return value > 100000 ? Math.round(value / 1000) : Math.round(value);
+    const raw = String(value).trim();
+    if (!raw) return 0;
+    const iso = raw.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/i);
+    if (iso) return (+iso[1] || 0) * 3600 + (+iso[2] || 0) * 60 + Math.round(+iso[3] || 0);
+    if (/^\d+(\.\d+)?$/.test(raw)) return Math.round(+raw);
+    const parts = raw.split(':').map(Number);
+    if (!parts.length || parts.some(isNaN)) return 0;
+    return parts.reduce((acc, n) => acc * 60 + n, 0);
+  }
+
+  function videoIdFromUrl(url) {
+    try {
+      const u = new URL(url);
+      if (u.hostname.includes('youtu.be')) return (u.pathname.split('/')[1] || '').slice(0, 20);
+      const v = u.searchParams.get('v');
+      if (v) return v;
+      const m = u.pathname.match(/\/(?:shorts|embed|live|v)\/([\w-]{6,})/);
+      if (m) return m[1];
+    } catch (err) { /* not a URL — fall through */ }
+    const m = String(url).match(/([\w-]{11})(?:[?&/#]|$)/);
+    return m ? m[1] : '';
+  }
+
+  async function lookupVideo(url) {
+    const endpoint = state.channel.lookup.trim();
+    if (!endpoint) throw new Error('no lookup endpoint is set');
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) throw new Error('lookup responded ' + res.status);
+      const data = await res.json();
+      return normalizeVideo(data, url);
+    } catch (err) {
+      if (err.name === 'AbortError') throw new Error('lookup timed out');
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function lookupOembed(url) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
+    try {
+      const res = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(url), { signal: ctrl.signal });
+      if (!res.ok) throw new Error('oEmbed responded ' + res.status);
+      const d = await res.json();
+      return {
+        videoId: videoIdFromUrl(url),
+        title: String(d.title || 'YouTube video'),
+        channel: String(d.author_name || 'Source channel'),
+        thumbnail: String(d.thumbnail_url || ''),
+        durationSec: 0,
+        views: 0,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function normalizeVideo(data, url) {
+    const v = (data && (data.video || data)) || {};
+    const id = v.id || v.videoId || videoIdFromUrl(url);
+    return {
+      videoId: id,
+      title: String(v.title || v.name || 'Untitled video').trim(),
+      channel: String(v.channel || v.channelTitle || v.author || 'Source channel').trim(),
+      thumbnail: String(v.thumbnail || v.thumbnailUrl || (id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : '')),
+      durationSec: parseDuration(v.duration || v.length || v.durationSec || v.durationSeconds),
+      views: Number(v.views || v.viewCount || 0) || 0,
+    };
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Transcript parsing
+   * ------------------------------------------------------------------ */
+  function parseTranscript(raw, duration) {
+    const lines = String(raw).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (!lines.length) return [];
+    const entries = lines.map(line => {
+      const m = line.match(/^\[?(\d{1,2}):(\d{2})(?::(\d{2}))?\]?\s*(?:[-–—]\s*)?(.*)$/);
+      if (m) {
+        const t = m[3] !== undefined ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : (+m[1]) * 60 + (+m[2]);
+        return { t, text: (m[4] || '').trim() };
+      }
+      return { t: null, text: line };
+    }).filter(e => e.text);
+
+    const known = entries.some(e => e.t != null);
+    if (!known) {
+      const step = (duration || 60) / Math.max(1, entries.length);
+      entries.forEach((e, i) => { e.t = Math.round(i * step); });
+    } else {
+      let last = 0;
+      let i = 0;
+      while (i < entries.length) {
+        if (entries[i].t == null) {
+          let j = i;
+          while (j < entries.length && entries[j].t == null) j++;
+          const next = j < entries.length ? entries[j].t : Math.max(duration || 0, last + 4);
+          const span = Math.max(1, next - last);
+          const count = j - i + 1;
+          for (let k = 0; k < j - i; k++) entries[i + k].t = last + (span * (k + 1)) / count;
+          i = j;
+          last = entries[Math.min(j, entries.length) - 1].t;
+        } else {
+          last = entries[i].t;
+          i++;
+        }
+      }
+    }
+
+    const segs = entries
+      .map(e => ({ t: Math.max(0, Number(e.t) || 0), text: e.text.trim() }))
+      .filter(e => e.text)
+      .sort((a, b) => a.t - b.t);
+    // keep timestamps strictly increasing
+    for (let i = 1; i < segs.length; i++) if (segs[i].t <= segs[i - 1].t) segs[i].t = segs[i - 1].t + 0.5;
+    return segs;
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  AI planner: scoring, window picking, copy, confidence
+   * ------------------------------------------------------------------ */
+  function scoreSegments(segs, profile) {
+    return segs.map(seg => {
+      const text = seg.text.toLowerCase();
+      let weight = 0, hits = 0;
+      Object.keys(profile.words).forEach(key => {
+        if (text.includes(key)) { hits++; weight += profile.words[key]; }
+      });
+      const wc = wordCount(seg.text);
+      let score = 30 + Math.min(40, weight * 4.5) + Math.min(12, hits * 2.5);
+      if (/[!?]/.test(seg.text)) score += 4;
+      if (wc >= 6 && wc <= 45) score += 6;
+      if (wc < 4) score -= 8;
+      if (/\b(you|your|how|why|because|never|always|everyone)\b/i.test(seg.text)) score += 3;
+      score += (hash(seg.text) % 5) * 0.6;
+      return { t: seg.t, text: seg.text, score: clamp(score, 3, 99) };
+    });
+  }
+
+  function pickWindows(segs, duration, targetLen, count, style) {
+    const profile = STYLES[style] || STYLES.best;
+    const scored = scoreSegments(segs, profile);
+    const targetWords = Math.max(10, Math.round(targetLen * 2.4));
+    const candidates = [];
+
+    for (let i = 0; i < scored.length; i++) {
+      let words = 0, j = i, windowSegs = [];
+      while (j < scored.length && (j === i || words < targetWords)) {
+        windowSegs.push(scored[j]);
+        words += wordCount(scored[j].text);
+        j++;
+      }
+      const start = scored[i].t;
+      let end = j < scored.length ? scored[j].t : Math.min(duration, start + targetLen);
+      if (end - start > targetLen * 1.5) end = start + targetLen;
+      const inside = windowSegs.filter(s => s.t < end);
+      if (!inside.length || end - start < Math.min(8, targetLen * 0.45)) continue;
+
+      const best = Math.max.apply(null, inside.map(s => s.score));
+      const avg = inside.reduce((a, s) => a + s.score, 0) / inside.length;
+      const score = clamp(avg * 0.55 + best * 0.45 + (inside.length > 1 ? 2 : 0), 5, 99);
+
+      candidates.push({
+        start: Math.round(start),
+        end: Math.round(end),
+        segments: inside.map(s => ({ t: s.t, text: s.text, score: s.score })),
+        score: Math.round(score),
+      });
+    }
+
+    candidates.sort((a, b) => b.score - a.score || a.start - b.start);
+    const gap = clamp(duration * 0.04, 6, 25);
+    const chosen = [];
+    candidates.forEach(c => {
+      if (chosen.length >= count) return;
+      const clear = chosen.every(o => c.start >= o.end + gap || c.end <= o.start - gap);
+      if (clear) chosen.push(c);
+    });
+    chosen.sort((a, b) => a.start - b.start);
+    return chosen;
+  }
+
+  function heuristicWindows(duration, count, len) {
+    const n = clamp(count, 1, 6);
+    const span = duration / n;
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const room = Math.min(len, Math.max(8, span * 0.65));
+      const start = Math.round(span * i + Math.max(0, (span - room) / 2));
+      const end = Math.round(Math.min(duration, start + room));
+      if (end - start < 6) continue;
+      out.push({ start, end, segments: [], score: clamp(62 - i * 5, 30, 75) });
+    }
+    return out;
+  }
+
+  function confidenceOf(win, hasTranscript, style) {
+    const profile = STYLES[style] || STYLES.best;
+    const len = win.end - win.start;
+    let c = (hasTranscript ? 0.52 : 0.34) + (win.score / 100) * 0.42;
+    if (len >= profile.ideal[0] && len <= profile.ideal[1]) c += 0.06; else c -= 0.04;
+    if (hasTranscript && win.segments.length >= 3) c += 0.04;
+    return clamp(c, 0.05, 0.98);
+  }
+
+  function firstSentence(text) {
+    const m = String(text).match(/^[^.!?]{5,240}[.!?]?/);
+    return (m ? m[0] : String(text).slice(0, 160)).trim();
+  }
+
+  const FILLER = /^(okay|ok|so|and|but|well|honestly|basically|yeah|right|now|welcome back|here is|here s|i mean|look)[\s,:—-]+/i;
+
+  function cleanLine(text) {
+    let s = String(text).replace(/\s+/g, ' ').trim();
+    s = s.replace(FILLER, '');
+    s = s.replace(/^[-–—,:;.\s]+/, '').replace(/[\s,;:–—-]+$/, '');
+    if (!s) return '';
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  function openingLine(win) {
+    if (!win.segments.length) return '';
+    return cleanLine(firstSentence(win.segments[0].text));
+  }
+
+  function bestLine(win, exclude) {
+    if (!win.segments.length) return '';
+    const ranked = win.segments.slice().sort((a, b) => (b.score || 0) - (a.score || 0));
+    for (const seg of ranked) {
+      const line = cleanLine(firstSentence(seg.text));
+      if (line && line !== exclude) return line;
+    }
+    return '';
+  }
+
+  function topKeywords(texts, limit) {
+    const uni = new Map();
+    texts.forEach(t => {
+      const toks = String(t).toLowerCase().replace(/[^a-z0-9'\s]/g, ' ').split(/\s+/).filter(Boolean);
+      for (let i = 0; i < toks.length; i++) {
+        const w = toks[i];
+        if (w.length < 4 || STOP.has(w)) continue;
+        uni.set(w, (uni.get(w) || 0) + 1);
+        const nx = toks[i + 1];
+        if (nx && nx.length >= 4 && !STOP.has(nx)) {
+          const bg = w + ' ' + nx;
+          uni.set(bg, (uni.get(bg) || 0) + 1.6);
+        }
+      }
+    });
+    return Array.from(uni.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(e => e[0])
+      .slice(0, limit);
+  }
+
+  function buildHook(win, style, title) {
+    const line = openingLine(win);
+    const clause = line.split(/\s*[,—–]\s*/)[0];
+    if (clause && clause.length >= 4 && clause.length <= 60 && clause !== title) {
+      return /[.!?]$/.test(clause) ? clause : clause + '.';
+    }
+    const list = HOOK_TEMPLATES[style] || HOOK_TEMPLATES.best;
+    return list[hash(String(win.start)) % list.length];
+  }
+
+  function buildTitle(win, style, len, source) {
+    const line = bestLine(win);
+    if (line.length >= 22 && line.length <= 88) return truncate(line, 88);
+
+    const kws = topKeywords(win.segments.map(s => s.text), 8);
+    const list = TITLE_TEMPLATES[style] || TITLE_TEMPLATES.best;
+    const tpl = list[hash(win.segments.map(s => s.text).join(' ')) % list.length];
+    const fixed = tpl.replace('{kw}', '').toLowerCase();
+    const kw = kws.find(k => k.length > 3 && !fixed.includes(k));
+    if (kw) {
+      const raw = tpl.replace('{kw}', titleCase(kw)).replace('{len}', String(Math.round(len)));
+      return truncate(raw.replace(/\b([a-z]+)\s+\1\b/gi, '$1').replace(/\s+/g, ' ').trim(), 92);
+    }
+
+    const profile = STYLES[style] || STYLES.best;
+    const fallback = source ? `${profile.label} from ${truncate(source.title, 60)}` : profile.label + ' clip';
+    return truncate(fallback, 92);
+  }
+
+  function buildTags(win, style) {
+    const kws = topKeywords(win.segments.map(s => s.text), 30).filter(t => !t.includes(' ')).slice(0, 10);
+    return uniq([].concat(kws, (STYLES[style] || STYLES.best).tags, ['shorts', 'clips', 'highlights'])).slice(0, 12);
+  }
+
+  function buildSummary(win, exclude) {
+    if (!win.segments.length) return 'Auto-selected window from the strongest stretch of the video.';
+    const pool = win.segments.filter(s => cleanLine(firstSentence(s.text)) !== exclude);
+    if (!pool.length) return '';
+    const ranked = pool.slice().sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 2);
+    const ordered = pool.filter(s => ranked.indexOf(s) !== -1);
+    const text = ordered.map(s => s.text).join(' ').replace(/\s+/g, ' ').trim();
+    return truncate(cleanLine(text) || text, 220);
+  }
+
+  function buildDescription(item) {
+    const source = item.source;
+    const lines = [item.hook];
+    const summary = buildSummary({ segments: item.segments }, item.hook);
+    const norm = s => String(s).toLowerCase().replace(/[^a-z0-9 ]/g, '').slice(0, 32);
+    if (summary && norm(summary) !== norm(item.hook)) lines.push('', summary);
+    if (source.url && source.videoId) {
+      lines.push('');
+      lines.push(`Clip ${fmtStamp(item.start)}–${fmtStamp(item.end)} of “${source.title}” by ${source.channel}.`);
+      lines.push(`Full video: ${source.url}${source.url.includes('?') ? '&' : '?'}t=${Math.floor(item.start)}s`);
+    }
+    if (item.kind === 'script') lines.push('', 'Original video script — needs a render before it can post.');
+    lines.push('', item.tags.map(t => '#' + t.replace(/[^a-z0-9]/gi, '')).join(' '));
+    return lines.join('\n').trim();
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Scheduling
+   * ------------------------------------------------------------------ */
+  function startOfDay(ts) {
+    const d = new Date(ts);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }
+
+  function nextSlots(ch, count, fromTs) {
+    const taken = new Set(state.items.filter(i => (i.status === 'scheduled' || i.status === 'ready') && i.scheduledAt).map(i => i.scheduledAt));
+    const slots = [];
+    const base = startOfDay(fromTs);
+    for (let d = 0; d < 120 && slots.length < count; d++) {
+      const date = new Date(base);
+      date.setDate(date.getDate() + d);
+      if (!ch.days.includes(date.getDay())) continue;
+      for (let h = 0; h < ch.hours.length; h++) {
+        const parts = ch.hours[h].split(':').map(Number);
+        const slot = new Date(date);
+        slot.setHours(parts[0] || 0, parts[1] || 0, 0, 0);
+        if (slot.getTime() < fromTs + ch.leadMinutes * 60000) continue;
+        const iso = slot.toISOString();
+        if (taken.has(iso)) continue;
+        taken.add(iso);
+        slots.push(iso);
+        if (slots.length >= count) break;
+      }
+    }
+    return slots;
+  }
+
+  function setStatus(item, status, reason) {
+    item.status = status;
+    if (reason) item.decision.reasons.push(reason);
+  }
+
+  function decideItem(item) {
+    const ch = state.channel;
+    const profile = STYLES[item.style] || STYLES.best;
+    const reasons = [];
+    reasons.push(`Match score ${Math.round(item.score)}/100 on the ${profile.label.toLowerCase()} profile.`);
+    reasons.push(item.hasTranscript
+      ? `Confidence ${pct(item.confidence)} from transcript analysis.`
+      : `Timing-only confidence ${pct(item.confidence)} — add a transcript for real highlight picking.`);
+
+    let verdict = 'review';
+
+    if (ch.autonomy === 'draft') {
+      verdict = 'review';
+      reasons.push('Draft mode: nothing is scheduled, the final call is yours.');
+    } else if (item.score < ch.minScore) {
+      verdict = 'held';
+      reasons.push(`Held: score ${Math.round(item.score)} is under your ${ch.minScore} floor.`);
+    } else if (item.confidence < ch.confidenceFloor) {
+      verdict = 'held';
+      reasons.push(`Held: confidence ${pct(item.confidence)} is under your ${pct(ch.confidenceFloor)} floor.`);
+    } else if (ch.autonomy === 'auto') {
+      verdict = 'scheduled';
+      reasons.push('Full autopilot: the AI made the final call and put it on the calendar.');
+    } else {
+      verdict = 'review';
+      reasons.push('Review mode: it clears your floors and waits for your tap.');
+    }
+
+    if (verdict === 'scheduled') {
+      const slots = nextSlots(ch, 1, Date.now());
+      if (!slots.length) {
+        verdict = 'held';
+        reasons.push('Held: no free slot in the next 120 days — widen your posting days.');
+      } else {
+        item.scheduledAt = slots[0];
+        reasons.push(`Slotted ${fmtDay(slots[0])} at ${fmtClock(slots[0])}.`);
+      }
+    }
+
+    item.status = verdict;
+    item.decision = { verdict, reasons, at: nowIso() };
+    log(verdict, item.id, `“${truncate(item.title, 56)}” → ${verdict.toUpperCase()}`);
+    return item.decision;
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Publisher
+   * ------------------------------------------------------------------ */
+  function publishPayload(item) {
+    return {
+      action: 'publish_clip',
+      channel: { name: state.channel.name, handle: state.channel.handle },
+      clip: {
+        sourceUrl: item.source.url,
+        videoId: item.source.videoId,
+        start: Math.floor(item.start),
+        end: Math.ceil(item.end),
+        format: item.format,
+        hook: item.hook,
+        title: item.title,
+        description: item.description,
+        tags: item.tags,
+        kind: item.kind,
+      },
+      scheduledAt: item.scheduledAt,
+      requestedBy: 'clipforge-autopilot',
+    };
+  }
+
+  async function dispatch(item) {
+    if (item.dispatching) return;
+    if (item.status !== 'scheduled') return;
+    if (new Date(item.scheduledAt).getTime() > Date.now()) return;
+    item.dispatching = true;
+    const endpoint = state.channel.publish.trim();
+
+    if (!endpoint) {
+      item.status = 'ready';
+      item.dispatching = false;
+      log('ready', item.id, `“${truncate(item.title, 50)}” hit its slot with no publisher connected.`);
+      save();
+      render();
+      return;
+    }
+
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(publishPayload(item)),
+      });
+      const text = await res.text();
+      let data = {};
+      try { data = JSON.parse(text); } catch (err) { /* keep raw */ }
+      if (!res.ok) throw new Error((data && data.error) || `publisher responded ${res.status}`);
+      item.status = 'published';
+      item.publishedAt = nowIso();
+      item.publishRef = data.url || data.id || '';
+      item.lastError = '';
+      log('published', item.id, `“${truncate(item.title, 50)}” published by the publisher endpoint.`);
+      toast('Published: ' + truncate(item.title, 44));
+    } catch (err) {
+      item.attempts = (item.attempts || 0) + 1;
+      item.lastError = err.message;
+      if (item.attempts >= 3) {
+        item.status = 'failed';
+        log('failed', item.id, `Publisher failed 3×: ${err.message}`);
+        toast('Publisher failed: ' + err.message);
+      } else {
+        item.scheduledAt = new Date(Date.now() + 5 * 60000).toISOString();
+        log('retry', item.id, `Retry ${item.attempts}/3 in 5 min: ${err.message}`);
+      }
+    } finally {
+      item.dispatching = false;
+      save();
+      render();
+    }
+  }
+
+  let ticking = false;
+  function tick() {
+    updateCountdowns();
+    if (ticking || !state.channel.running) return;
+    const due = state.items.filter(i => i.status === 'scheduled' && i.scheduledAt && new Date(i.scheduledAt).getTime() <= Date.now());
+    if (!due.length) return;
+    ticking = true;
+    Promise.all(due.map(dispatch)).finally(() => { ticking = false; });
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Autopilot run
+   * ------------------------------------------------------------------ */
+  let lastRun = [];
+
+  async function planFromUrl(url, transcript, override) {
+    const ch = state.channel;
+    const base = { videoId: videoIdFromUrl(url), title: 'YouTube video', channel: 'Source channel', thumbnail: '', durationSec: 0, views: 0 };
+    let meta = base;
+    try {
+      meta = Object.assign({}, base, await lookupVideo(url));
+    } catch (err) {
+      // The lookup endpoint may be origin-locked or offline: fall back to YouTube's public oEmbed.
+      try {
+        meta = Object.assign({}, base, await lookupOembed(url));
+      } catch (err2) {
+        meta = base;
+      }
+      if (!parseDuration(override) && !base.videoId) throw new Error('That does not look like a YouTube video link.');
+    }
+    const duration = meta.durationSec || parseDuration(override);
+    if (!meta.videoId) throw new Error('That link does not contain a YouTube video id.');
+    if (!meta.thumbnail) meta.thumbnail = `https://i.ytimg.com/vi/${meta.videoId}/hqdefault.jpg`;
+    if (duration < 10) {
+      throw new Error('Duration unknown, so the cut times cannot be placed. Add it in “Duration override” (e.g. 12:30) or connect a lookup endpoint that returns one.');
+    }
+
+    const segs = transcript ? parseTranscript(transcript, duration) : [];
+    const hasTranscript = segs.length >= 4;
+    const windows = hasTranscript
+      ? pickWindows(segs, duration, ch.length, ch.batch, ch.style)
+      : heuristicWindows(duration, ch.batch, ch.length);
+    if (!windows.length) throw new Error('Could not find a usable moment window in that video.');
+
+    const source = {
+      url,
+      videoId: meta.videoId,
+      title: meta.title,
+      channel: meta.channel,
+      thumbnail: meta.thumbnail,
+      views: meta.views,
+      durationSec: duration,
+    };
+
+    const made = [];
+    windows.forEach(win => {
+      const item = {
+        id: uid(),
+        kind: 'clip',
+        createdAt: nowIso(),
+        source,
+        start: win.start,
+        end: win.end,
+        style: ch.style,
+        format: ch.format,
+        targetLen: ch.length,
+        hasTranscript,
+        segments: win.segments,
+        score: Math.round(win.score),
+        confidence: Number(confidenceOf(win, hasTranscript, ch.style).toFixed(3)),
+        hook: '',
+        title: '',
+        description: '',
+        tags: [],
+        status: 'review',
+        scheduledAt: '',
+        publishedAt: '',
+        attempts: 0,
+        lastError: '',
+      };
+      item.title = buildTitle(win, ch.style, ch.length, source);
+      item.hook = buildHook(win, ch.style, item.title);
+      item.tags = buildTags(win, ch.style);
+      item.description = buildDescription(item);
+      state.items.unshift(item);
+      decideItem(item);
+      made.push(item);
+    });
+
+    if (!hasTranscript) {
+      log('plan', made[0].id, `Planned ${made.length} timing-only window(s) for “${truncate(source.title, 50)}”.`);
+    } else {
+      log('plan', made[0].id, `Picked ${made.length} highlight(s) from the transcript of “${truncate(source.title, 50)}”.`);
+    }
+    return made;
+  }
+
+  async function runAutopilot() {
+    const urls = $('#sourceInput').value.split(/\s*\n\s*/).map(s => s.trim()).filter(Boolean);
+    const box = $('#runStatus');
+    const btn = $('#runAutopilot');
+    box.classList.add('show');
+    if (!urls.length) { box.textContent = 'Add at least one YouTube link.'; return; }
+    if (!$('#rightsCheck').checked) { box.textContent = 'Confirm you own the content or have permission to publish clips from it.'; return; }
+
+    const transcript = $('#transcriptInput').value.trim();
+    const override = $('#durationInput').value.trim();
+    const created = [];
+    const problems = [];
+
+    btn.disabled = true;
+    btn.textContent = 'PLANNING…';
+    try {
+      for (let i = 0; i < urls.length; i++) {
+        box.textContent = `Planning ${i + 1} of ${urls.length}: ${truncate(urls[i], 44)}`;
+        try {
+          const items = await planFromUrl(urls[i], i === 0 ? transcript : '', override);
+          created.push.apply(created, items);
+        } catch (err) {
+          problems.push(`${urls[i]} — ${err.message}`);
+        }
+      }
+      lastRun = created.map(i => i.id);
+      save();
+      render();
+      const parts = [];
+      if (created.length) {
+        const scheduled = created.filter(i => i.status === 'scheduled').length;
+        const review = created.filter(i => i.status === 'review').length;
+        const held = created.filter(i => i.status === 'held').length;
+        parts.push(`${created.length} clip${created.length > 1 ? 's' : ''} planned and edited.`);
+        if (scheduled) parts.push(`${scheduled} scheduled by the AI.`);
+        if (review) parts.push(`${review} waiting for your tap.`);
+        if (held) parts.push(`${held} held under your floors.`);
+      }
+      parts.push.apply(parts, problems);
+      box.innerHTML = parts.map(esc).join('<br>');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'RUN AUTOPILOT →';
+    }
+  }
+
+  function planIdea() {
+    const idea = $('#ideaInput').value.trim();
+    const box = $('#ideaStatus');
+    box.classList.add('show');
+    if (idea.length < 12) {
+      box.textContent = 'Describe the video in a little more detail (at least 12 characters).';
+      return;
+    }
+    const ch = state.channel;
+    const kws = topKeywords([idea], 5);
+    const kw = kws[0] || 'the idea';
+    const L = ch.length;
+    const at = f => fmtStamp(Math.round(L * f));
+    const headline = truncate(titleCase(kw) + ' — ' + firstSentence(idea), 92);
+    const beats = [
+      `${at(0)} · Hook — ${firstSentence(idea) || 'open on the strongest claim, no intro.'}`,
+      `${at(0.12)} · Problem — name who this is for and what they get wrong.`,
+      `${at(0.3)} · Payoff — ${kw.toLowerCase()}, shown instead of described.`,
+      `${at(0.62)} · Proof — one number, clip or example that makes it real.`,
+      `${at(0.85)} · Close — the one line viewers repeat, then the ask.`,
+    ];
+    const item = {
+      id: uid(),
+      kind: 'script',
+      createdAt: nowIso(),
+      source: { url: '', videoId: '', title: 'Original video', channel: ch.name, thumbnail: '', views: 0, durationSec: L },
+      start: 0,
+      end: L,
+      style: ch.style,
+      format: ch.format,
+      targetLen: L,
+      hasTranscript: true,
+      segments: [{ t: 0, text: idea }],
+      score: clamp(45 + kws.length * 4, 40, 80),
+      confidence: 0.7,
+      hook: firstSentence(idea),
+      title: headline,
+      tags: uniq([].concat(kws, (STYLES[ch.style] || STYLES.best).tags, ['shorts', 'script'])).slice(0, 12).map(t => t.replace(/\s+/g, '')),
+      description: '',
+      beats,
+      status: 'review',
+      scheduledAt: '',
+      publishedAt: '',
+      attempts: 0,
+      lastError: '',
+    };
+    item.description = buildDescription(item);
+    state.items.unshift(item);
+    decideItem(item);
+    save();
+    render();
+    box.innerHTML = `Script plan created: <b>${esc(item.title)}</b><br>${esc(item.beats[0])}<br>Decision: <b>${esc(item.status.toUpperCase())}</b>${item.scheduledAt ? ' · ' + esc(fmtDay(item.scheduledAt) + ' ' + fmtClock(item.scheduledAt)) : ''}`;
+    toast('Script plan added to the queue.');
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Editor actions
+   * ------------------------------------------------------------------ */
+  function scheduleItem(item) {
+    const ch = state.channel;
+    const existing = state.items.filter(i => i.id !== item.id && (i.status === 'scheduled' || i.status === 'ready')).map(i => i.scheduledAt);
+    const slots = nextSlots(ch, 1, Date.now());
+    if (!slots.length) { toast('No free slot in the next 120 days.'); return false; }
+    item.scheduledAt = slots[0];
+    item.status = 'scheduled';
+    item.decision = item.decision || { verdict: 'scheduled', reasons: [], at: nowIso() };
+    item.decision.verdict = 'scheduled';
+    item.decision.at = nowIso();
+    item.decision.reasons.push(`You approved it and it is slotted ${fmtDay(slots[0])} at ${fmtClock(slots[0])}.`);
+    log('scheduled', item.id, `“${truncate(item.title, 55)}” approved → ${fmtDay(slots[0])} ${fmtClock(slots[0])}.`);
+    void existing;
+    save();
+    return true;
+  }
+
+  function holdItem(item) {
+    item.status = 'held';
+    item.scheduledAt = '';
+    item.decision.verdict = 'held';
+    item.decision.at = nowIso();
+    item.decision.reasons.push('You held it — it will not be scheduled.');
+    log('held', item.id, `“${truncate(item.title, 55)}” held by you.`);
+    save();
+  }
+
+  function rejectItem(item) {
+    item.status = 'rejected';
+    item.scheduledAt = '';
+    item.decision.verdict = 'rejected';
+    item.decision.at = nowIso();
+    item.decision.reasons.push('You rejected it — it will not be posted.');
+    log('rejected', item.id, `“${truncate(item.title, 55)}” rejected by you.`);
+    save();
+  }
+
+  function approveItem(item) {
+    if (item.kind === 'script') { toast('This is a script plan — it needs a render before it can post.'); return; }
+    if (scheduleItem(item)) {
+      render();
+      toast('Approved and scheduled for ' + fmtDay(item.scheduledAt) + ' ' + fmtClock(item.scheduledAt) + '.');
+    }
+  }
+
+  function publishNow(item) {
+    if (item.kind === 'script') { toast('This is a script plan — it needs a render before it can post.'); return; }
+    item.status = 'scheduled';
+    item.scheduledAt = new Date(Date.now() - 1000).toISOString();
+    item.decision.verdict = 'scheduled';
+    item.decision.at = nowIso();
+    item.decision.reasons.push('You published it immediately.');
+    log('publish', item.id, `“${truncate(item.title, 55)}” published immediately by you.`);
+    save();
+    tick();
+    render();
+    toast('Publishing now…');
+  }
+
+  function rescheduleItem(item) {
+    const ch = state.channel;
+    item.status = 'scheduled';
+    const slots = nextSlots(ch, 1, Date.now() + 60000);
+    if (!slots.length) { toast('No free slot in the next 120 days.'); return; }
+    item.scheduledAt = slots[0];
+    item.decision.verdict = 'scheduled';
+    item.decision.at = nowIso();
+    item.decision.reasons.push(`You moved it to ${fmtDay(slots[0])} at ${fmtClock(slots[0])}.`);
+    log('reschedule', item.id, `Moved to ${fmtDay(slots[0])} ${fmtClock(slots[0])}.`);
+    save();
+    render();
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Views
+   * ------------------------------------------------------------------ */
+  let view = (location.hash || '#autopilot').replace('#', '');
+  let editorId = '';
+  const VIEWS = ['autopilot', 'editor', 'schedule', 'library', 'settings'];
+
+  function setView(next) {
+    view = VIEWS.includes(next) ? next : 'autopilot';
+    if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
+    $$('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+    $$('.view').forEach(sec => { sec.hidden = sec.id !== 'view-' + view; });
+    renderActive();
+  }
+
+  function renderActive() {
+    if (view === 'autopilot') { renderBrain(); renderRunResults(); }
+    else if (view === 'editor') renderEditor();
+    else if (view === 'schedule') renderSchedule();
+    else if (view === 'library') renderLibrary();
+    else if (view === 'settings') renderSettings();
+  }
+
+  const statusLabel = status => ({
+    review: 'WAITING ON YOU',
+    held: 'HELD',
+    scheduled: 'SCHEDULED',
+    ready: 'READY — NO PUBLISHER',
+    published: 'PUBLISHED',
+    failed: 'FAILED',
+    rejected: 'REJECTED',
+  }[status] || status);
+
+  function renderHeader() {
+    const ch = state.channel;
+    const pill = $('#autopilotPill');
+    pill.classList.toggle('on', !!ch.running);
+    pill.classList.toggle('off', !ch.running);
+    $('#autopilotPillText').textContent = ch.running ? 'AUTOPILOT ON' : 'AUTOPILOT PAUSED';
+    updateCountdowns();
+    renderBanner();
+  }
+
+  function renderBanner() {
+    const el = $('#banner');
+    if (!el) return;
+    const ready = state.items.filter(i => i.status === 'ready').length;
+    const failed = state.items.filter(i => i.status === 'failed').length;
+    if (!ready && !failed) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    el.innerHTML = `<div>${ready ? `<b>${ready}</b> clip${ready > 1 ? 's' : ''} hit their slot but no publisher is connected.` : ''}${ready && failed ? ' ' : ''}${failed ? `<b>${failed}</b> publish attempt${failed > 1 ? 's' : ''} failed.` : ''}</div><button class="ghost small" type="button" data-act="goto" data-view-target="settings">CONNECT PUBLISHER →</button>`;
+  }
+
+  function renderStats() {
+    const ch = state.channel;
+    const scheduled = state.items.filter(i => i.status === 'scheduled').length;
+    const waiting = state.items.filter(i => i.status === 'review' || i.status === 'held').length;
+    const published = state.items.filter(i => i.status === 'published').length;
+    const ready = state.items.filter(i => i.status === 'ready').length;
+    $('#stats').innerHTML = [
+      stat(scheduled, 'Scheduled'),
+      stat(waiting, 'Waiting on you'),
+      stat(ready, 'Ready to post'),
+      stat(published, 'Published'),
+      stat(ch.days.length * ch.hours.length, 'Slots / week'),
+    ].join('');
+  }
+
+  const stat = (n, label) => `<div class="stat"><b>${n}</b><span>${esc(label)}</span></div>`;
+
+  function renderBrain() {
+    const ch = state.channel;
+    const profile = STYLES[ch.style] || STYLES.best;
+    const rows = [
+      ['Profile', profile.label],
+      ['Format', FORMATS[ch.format] || ch.format],
+      ['Clip length', ch.length + 's'],
+      ['Clips per run', ch.batch],
+      ['Final decision', ch.autonomy === 'auto' ? 'AI autopilot' : ch.autonomy === 'review' ? 'AI proposes, you approve' : 'Drafts only'],
+      ['Floors', ch.minScore + ' score · ' + pct(ch.confidenceFloor) + ' confidence'],
+      ['Cadence', ch.days.length + '×/week at ' + ch.hours.join(' and ')],
+      ['Publisher', ch.publish ? 'Connected' : 'Not connected'],
+    ];
+    $('#brainSummary').innerHTML = rows.map(r => `<div class="kv"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('');
+  }
+
+  function renderRunResults() {
+    const wrap = $('#runResults');
+    const items = lastRun.map(byId).filter(Boolean).sort((a, b) => a.start - b.start);
+    if (!items.length) { wrap.innerHTML = ''; return; }
+    wrap.innerHTML = `<div class="panel"><div class="tag">RUN OUTPUT</div><h2>${items.length} clip${items.length > 1 ? 's' : ''} from this run</h2><div class="stack">${items.map(itemCard).join('')}</div></div>`;
+  }
+
+  function statusChip(status) {
+    return `<span class="status-chip s-${status}">${esc(statusLabel(status))}</span>`;
+  }
+
+  function itemCard(item) {
+    const when = item.scheduledAt && item.status === 'scheduled'
+      ? `${esc(fmtDay(item.scheduledAt))} · ${esc(fmtClock(item.scheduledAt))} <span class="cd" data-until="${esc(item.scheduledAt)}"></span>`
+      : item.publishedAt ? 'Published ' + esc(fmtDay(item.publishedAt)) : esc(statusLabel(item.status));
+
+    const img = item.source.thumbnail
+      ? `<img src="${esc(item.source.thumbnail)}" alt="" loading="lazy" onerror="this.remove()">`
+      : '<span>NO THUMBNAIL</span>';
+
+    const tags = item.tags.slice(0, 6).map(t => `<span class="chip">#${esc(t)}</span>`).join('');
+    const reasons = (item.decision.reasons || []).slice(0, 4).map(r => `<li>${esc(r)}</li>`).join('');
+
+    let actions = `<button type="button" data-act="open-editor" data-id="${item.id}">EDIT</button>`;
+    if (item.status === 'review') {
+      actions += `<button type="button" class="go" data-act="approve" data-id="${item.id}">APPROVE &amp; SCHEDULE</button><button type="button" data-act="hold" data-id="${item.id}">HOLD</button>`;
+    } else if (item.status === 'scheduled') {
+      actions += `<button type="button" class="go" data-act="publish-now" data-id="${item.id}">PUBLISH NOW</button><button type="button" data-act="reschedule" data-id="${item.id}">RESCHEDULE</button><button type="button" data-act="hold" data-id="${item.id}">HOLD</button>`;
+    } else if (item.status === 'held') {
+      actions += `<button type="button" class="go" data-act="approve" data-id="${item.id}">APPROVE &amp; SCHEDULE</button>`;
+    } else if (item.status === 'ready') {
+      actions += `<button type="button" class="go" data-act="retry-publish" data-id="${item.id}">TRY PUBLISHING AGAIN</button>`;
+    } else if (item.status === 'failed') {
+      actions += `<button type="button" class="go" data-act="retry-publish" data-id="${item.id}">RETRY PUBLISH</button>`;
+    }
+
+    return `<article class="item">
+      <div class="thumb">${img}<span class="len">${fmtLen(item.end - item.start)}</span></div>
+      <div>
+        <div class="item-top">${statusChip(item.status)}<span class="muted">${when}</span>${item.kind === 'script' ? '<span class="chip solid">SCRIPT</span>' : ''}</div>
+        <h3>${esc(item.title)}</h3>
+        <p class="muted">${esc(truncate(item.hook, 120))}</p>
+        <div class="score"><span style="width:${Math.round(item.score)}%"></span></div>
+        <div class="score-meta"><span>SCORE ${Math.round(item.score)}/100</span><span>CONFIDENCE ${pct(item.confidence)}</span></div>
+        <div class="chips">${tags}</div>
+        <ul class="reasons">${reasons}</ul>
+        <div class="actions">${actions}</div>
+      </div>
+    </article>`;
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Editor view
+   * ------------------------------------------------------------------ */
+  function renderEditor() {
+    const pick = $('#editorPick');
+    const body = $('#editorBody');
+    const editable = state.items.filter(i => ['review', 'held', 'scheduled', 'ready', 'failed'].includes(i.status));
+    if (!editable.length) {
+      pick.innerHTML = '';
+      pick.disabled = true;
+      body.innerHTML = `<div class="empty">No clips to edit yet. Run the autopilot on the Autopilot tab and the best moments land here.</div>`;
+      return;
+    }
+    pick.disabled = false;
+    if (!editable.some(i => i.id === editorId)) {
+      editorId = (editable.find(i => i.status === 'review') || editable[0]).id;
+    }
+    pick.innerHTML = editable.map(i => `<option value="${i.id}" ${i.id === editorId ? 'selected' : ''}>${esc(statusLabel(i.status))} · ${esc(truncate(i.title, 62))}</option>`).join('');
+
+    const item = byId(editorId);
+    if (!item) { body.innerHTML = ''; return; }
+
+    const dur = Math.max(10, Math.round(item.source.durationSec || item.end + 30));
+    const start = Math.round(item.start);
+    const end = Math.round(item.end);
+    const frameClass = item.format === '9:16' ? 'frame v916' : 'frame';
+
+    let preview;
+    if (item.source.videoId) {
+      const src = `https://www.youtube.com/embed/${encodeURIComponent(item.source.videoId)}?start=${start}&end=${end}&rel=0&modestbranding=1`;
+      preview = `<div class="${frameClass}" id="previewFrame"><iframe id="previewFrameSrc" src="${esc(src)}" title="Clip preview" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>`;
+    } else {
+      preview = `<div class="frame placeholder">${item.kind === 'script' ? 'Original video script plan — beats are below. There is no video to preview yet.' : 'No video id on this source, so there is nothing to preview.'}</div>`;
+    }
+
+    const segs = item.segments.slice(0, 60).map(s => `<p class="seg"><b>${esc(fmtStamp(s.t))}</b>${esc(s.text)}</p>`).join('');
+
+    const reasons = (item.decision.reasons || []).map(r => `<li>${esc(r)}</li>`).join('');
+
+    body.innerHTML = `<div class="editor-grid">
+      <div>
+        ${preview}
+        <div class="trims">
+          <div class="marks"><label class="plain">IN <b id="inLabel">${esc(fmtStamp(start))}</b></label><label class="plain">OUT <b id="outLabel">${esc(fmtStamp(end))}</b></label></div>
+          <input type="range" data-field="start" min="0" max="${Math.max(1, dur - 5)}" step="1" value="${start}">
+          <input type="range" data-field="end" min="5" max="${dur}" step="1" value="${end}" style="margin-top:10px">
+          <p class="muted" style="margin-top:10px">Clip length <b>${fmtLen(item.end - item.start)}</b> · score ${Math.round(item.score)}/100 · confidence ${pct(item.confidence)}</p>
+        </div>
+        ${segs ? `<details><summary>Transcript used (${item.segments.length} lines)</summary>${segs}</details>` : ''}
+        ${item.kind === 'script' ? `<details open><summary>Script beats</summary>${(item.beats || []).map(b => `<p class="seg">${esc(b)}</p>`).join('')}</details>` : ''}
+      </div>
+      <div>
+        <label for="edHook">Hook (first line viewers read)</label>
+        <input id="edHook" data-field="hook" value="${esc(item.hook)}" autocomplete="off">
+        <label for="edTitle">Title</label>
+        <input id="edTitle" data-field="title" value="${esc(item.title)}" autocomplete="off">
+        <label for="edDesc">Description</label>
+        <textarea id="edDesc" data-field="description" rows="9">${esc(item.description)}</textarea>
+        <label for="edTags">Tags (comma separated)</label>
+        <input id="edTags" data-field="tags" value="${esc(item.tags.join(', '))}" autocomplete="off">
+        <div class="actions">
+          <button type="button" class="go" data-act="approve" data-id="${item.id}">APPROVE &amp; SCHEDULE</button>
+          <button type="button" data-act="publish-now" data-id="${item.id}">PUBLISH NOW</button>
+          ${item.status === 'scheduled' ? `<button type="button" data-act="reschedule" data-id="${item.id}">RESCHEDULE</button>` : ''}
+          <button type="button" data-act="hold" data-id="${item.id}">HOLD</button>
+          <button type="button" class="danger" data-act="reject" data-id="${item.id}">REJECT</button>
+        </div>
+        <div class="decision"><b>AI DECISION · ${esc(statusLabel(item.status))}</b><ul class="reasons">${reasons}</ul></div>
+      </div>
+    </div>`;
+  }
+
+  function onEditorInput(e) {
+    const field = e.target.dataset && e.target.dataset.field;
+    if (!field) return;
+    const item = byId(editorId);
+    if (!item) return;
+
+    if (field === 'start' || field === 'end') {
+      let value = Math.round(Number(e.target.value) || 0);
+      const duration = Math.max(10, Math.round(item.source.durationSec || item.end + 30));
+      if (field === 'start') {
+        value = clamp(value, 0, Math.max(0, Math.round(item.end) - 5));
+        item.start = value;
+        $('#inLabel').textContent = fmtStamp(value);
+      } else {
+        value = clamp(value, Math.round(item.start) + 5, duration);
+        item.end = value;
+        $('#outLabel').textContent = fmtStamp(value);
+      }
+      const label = $('#editorBody p.muted b');
+      if (label) label.textContent = fmtLen(item.end - item.start);
+      save();
+      return;
+    }
+
+    if (field === 'tags') {
+      item.tags = e.target.value.split(',').map(s => s.trim().replace(/\s+/g, '')).filter(Boolean).slice(0, 12);
+    } else {
+      item[field] = e.target.value;
+    }
+    save();
+  }
+
+  function onEditorChange(e) {
+    const field = e.target.dataset && e.target.dataset.field;
+    if (field !== 'start' && field !== 'end') return;
+    const item = byId(editorId);
+    if (!item || !item.source.videoId) return;
+    const src = `https://www.youtube.com/embed/${encodeURIComponent(item.source.videoId)}?start=${Math.round(item.start)}&end=${Math.round(item.end)}&rel=0&modestbranding=1`;
+    const frame = $('#previewFrameSrc');
+    if (frame) frame.src = src;
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Schedule view
+   * ------------------------------------------------------------------ */
+  function renderSchedule() {
+    const ch = state.channel;
+    $('#scheduleSub').textContent = `${ch.days.length} day${ch.days.length === 1 ? '' : 's'} a week at ${ch.hours.join(' and ')} · ${pct(ch.confidenceFloor)} confidence floor · ${ch.autonomy === 'auto' ? 'the AI makes the final call' : ch.autonomy === 'review' ? 'the AI proposes, you approve' : 'drafts only'}.`;
+
+    const scheduled = state.items.filter(i => i.status === 'scheduled').sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
+    const ready = state.items.filter(i => i.status === 'ready').sort((a, b) => new Date(b.scheduledAt) - new Date(a.scheduledAt));
+    const failed = state.items.filter(i => i.status === 'failed');
+    const waiting = state.items.filter(i => i.status === 'review' || i.status === 'held');
+
+    const body = $('#scheduleBody');
+    if (!scheduled.length && !ready.length && !failed.length && !waiting.length) {
+      body.innerHTML = `<div class="empty">Nothing scheduled yet. Run the autopilot and the AI fills this calendar with edited clips.</div>`;
+      renderLog();
+      return;
+    }
+
+    let html = '';
+    if (scheduled.length) {
+      html += `<div class="group-title">Upcoming</div>`;
+      let lastDay = '';
+      scheduled.forEach(item => {
+        const day = fmtDay(item.scheduledAt);
+        if (day !== lastDay) { lastDay = day; }
+        html += scheduleRow(item, false);
+      });
+    }
+    if (ready.length) {
+      html += `<div class="group-title">Ready — no publisher connected</div>`;
+      ready.forEach(item => { html += scheduleRow(item, false); });
+    }
+    if (failed.length) {
+      html += `<div class="group-title">Failed publish attempts</div>`;
+      failed.forEach(item => { html += scheduleRow(item, false); });
+    }
+    if (waiting.length) {
+      html += `<div class="group-title">Waiting on you</div>`;
+      waiting.forEach(item => { html += scheduleRow(item, true); });
+    }
+    body.innerHTML = html;
+    renderLog();
+    updateCountdowns();
+  }
+
+  function scheduleRow(item, waiting) {
+    const when = item.scheduledAt ? `${esc(fmtDay(item.scheduledAt))}<br><span>${esc(fmtClock(item.scheduledAt))}${item.status === 'scheduled' ? ` · <span class="cd" data-until="${esc(item.scheduledAt)}"></span>` : ''}</span>` : '—';
+    const meta = item.kind === 'script'
+      ? 'Script plan · needs a render'
+      : `${esc(item.source.channel)} · ${esc(fmtStamp(item.start))}–${esc(fmtStamp(item.end))}`;
+    const actions = waiting
+      ? `<button type="button" class="go" data-act="approve" data-id="${item.id}">APPROVE</button><button type="button" data-act="open-editor" data-id="${item.id}">EDIT</button>`
+      : item.status === 'scheduled'
+        ? `<button type="button" class="go" data-act="publish-now" data-id="${item.id}">PUBLISH NOW</button><button type="button" data-act="reschedule" data-id="${item.id}">MOVE</button><button type="button" data-act="hold" data-id="${item.id}">HOLD</button>`
+        : item.status === 'ready' || item.status === 'failed'
+          ? `<button type="button" class="go" data-act="retry-publish" data-id="${item.id}">RETRY</button><button type="button" data-act="open-editor" data-id="${item.id}">EDIT</button>`
+          : `<button type="button" data-act="open-editor" data-id="${item.id}">EDIT</button>`;
+
+    const why = item.lastError ? `<div class="muted" style="margin-top:4px;color:#ff9aa6">${esc(truncate(item.lastError, 120))}</div>` : '';
+
+    return `<div class="row">
+      <div class="row-time">${when}</div>
+      <div class="row-main"><b>${esc(truncate(item.title, 92))}</b><span class="muted">${meta}</span>${why}</div>
+      <div class="row-side">${statusChip(item.status)}${actions}</div>
+    </div>`;
+  }
+
+  function renderLog() {
+    const el = $('#logBody');
+    if (!state.log.length) {
+      el.innerHTML = `<div class="empty">The AI has not made a decision yet. Its reasoning appears here for every clip it handles.</div>`;
+      return;
+    }
+    el.innerHTML = `<div class="log">${state.log.slice(0, 40).map(entry => `<div class="log-entry"><div><b>${esc(fmtDay(entry.at))}</b><br><span>${esc(fmtClock(entry.at))}</span></div><div>${esc(entry.text)}<br><span class="log-kind">${esc(entry.kind.toUpperCase())}</span></div></div>`).join('')}</div>`;
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Library view
+   * ------------------------------------------------------------------ */
+  function renderLibrary() {
+    const published = state.items.filter(i => i.status === 'published').sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt));
+    const el = $('#libraryBody');
+    if (!published.length) {
+      el.innerHTML = `<div class="empty">Nothing published yet. Published clips land here with their final post text.</div>`;
+      return;
+    }
+    el.innerHTML = `<div class="stack">${published.map(item => `<article class="item">
+      <div class="thumb">${item.source.thumbnail ? `<img src="${esc(item.source.thumbnail)}" alt="" loading="lazy" onerror="this.remove()">` : '<span>NO THUMBNAIL</span>'}<span class="len">${fmtLen(item.end - item.start)}</span></div>
+      <div>
+        <div class="item-top">${statusChip('published')}<span class="muted">${item.publishedAt ? esc(fmtDay(item.publishedAt) + ' ' + fmtClock(item.publishedAt)) : ''}</span>${item.publishRef ? `<a class="chip solid" href="${esc(item.publishRef)}" target="_blank" rel="noopener">OPEN POST ↗</a>` : ''}</div>
+        <h3>${esc(item.title)}</h3>
+        <p class="muted">${esc(truncate(item.hook, 120))}</p>
+        <div class="chips">${item.tags.slice(0, 6).map(t => `<span class="chip">#${esc(t)}</span>`).join('')}</div>
+        <div class="actions"><button type="button" data-act="copy-desc" data-id="${item.id}">COPY POST TEXT</button>${item.source.url ? `<a class="chip" href="${esc(item.source.url)}" target="_blank" rel="noopener">SOURCE VIDEO ↗</a>` : ''}</div>
+      </div>
+    </article>`).join('')}</div>`;
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Settings view
+   * ------------------------------------------------------------------ */
+  function renderSettings() {
+    const ch = state.channel;
+    $('#setName').value = ch.name;
+    $('#setHandle').value = ch.handle;
+    $('#setStyle').innerHTML = Object.keys(STYLES).map(k => `<option value="${k}" ${k === ch.style ? 'selected' : ''}>${esc(STYLES[k].label)}</option>`).join('');
+    $('#setFormat').innerHTML = Object.keys(FORMATS).map(k => `<option value="${k}" ${k === ch.format ? 'selected' : ''}>${esc(FORMATS[k])}</option>`).join('');
+    $('#setLength').value = ch.length;
+    $('#setBatch').value = ch.batch;
+    $('#setAutonomy').value = ch.autonomy;
+    $('#setMinScore').value = ch.minScore;
+    $('#setConfFloor').value = Math.round(ch.confidenceFloor * 100);
+    $('#scoreFloorOut').textContent = ch.minScore;
+    $('#confFloorOut').textContent = pct(ch.confidenceFloor);
+    $('#setHours').value = ch.hours.join(', ');
+    $('#setLead').value = ch.leadMinutes;
+    $('#setLookup').value = ch.lookup;
+    $('#setPublish').value = ch.publish;
+    renderDayChips();
+    renderLockControls();
+  }
+
+  function renderDayChips() {
+    $('#dayChips').innerHTML = DAYS.map((d, i) => `<button type="button" data-day="${i}" class="${state.channel.days.includes(i) ? 'on' : ''}">${d.toUpperCase()}</button>`).join('');
+  }
+
+  function saveChannel(patch, message) {
+    Object.assign(state.channel, patch);
+    save();
+    render();
+    if (message) toast(message);
+  }
+
+  function readSettings() {
+    const hours = $('#setHours').value.split(',').map(s => s.trim()).filter(Boolean);
+    const valid = hours.every(h => /^([01]?\d|2[0-3]):[0-5]\d$/.test(h));
+    if (!valid || !hours.length) {
+      toast('Posting times must look like 09:00, 18:30.');
+      return false;
+    }
+    const uniqueHours = uniq(hours.map(h => {
+      const p = h.split(':').map(Number);
+      return pad(p[0]) + ':' + pad(p[1]);
+    })).sort();
+    const days = state.channel.days.slice().sort((a, b) => a - b);
+    if (!days.length) {
+      toast('Choose at least one posting day.');
+      return false;
+    }
+    saveChannel({
+      name: $('#setName').value.trim() || 'My Clip Channel',
+      handle: $('#setHandle').value.trim() || '@clipforge',
+      style: $('#setStyle').value,
+      format: $('#setFormat').value,
+      length: clamp(Number($('#setLength').value) || 45, 10, 180),
+      batch: clamp(Number($('#setBatch').value) || 3, 1, 6),
+      autonomy: $('#setAutonomy').value,
+      minScore: clamp(Number($('#setMinScore').value) || 0, 0, 95),
+      confidenceFloor: clamp((Number($('#setConfFloor').value) || 62) / 100, 0.3, 0.98),
+      days,
+      hours: uniqueHours,
+      leadMinutes: clamp(Number($('#setLead').value) || 0, 0, 1440),
+    }, 'Settings saved.');
+    return true;
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Countdowns
+   * ------------------------------------------------------------------ */
+  function updateCountdowns() {
+    const now = Date.now();
+    $$('[data-until]').forEach(node => {
+      const t = new Date(node.dataset.until).getTime();
+      if (!t) return;
+      const diff = t - now;
+      node.textContent = diff <= 0 ? 'due now' : 'in ' + humanGap(diff);
+    });
+    const next = state.items.filter(i => i.status === 'scheduled' && i.scheduledAt).sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt))[0];
+    const pill = $('#nextPost');
+    if (!pill) return;
+    if (next) {
+      const diff = new Date(next.scheduledAt).getTime() - now;
+      pill.textContent = diff <= 0 ? 'DUE' : humanGap(diff);
+    } else {
+      pill.textContent = '—';
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Render everything
+   * ------------------------------------------------------------------ */
+  function render() {
+    renderHeader();
+    renderStats();
+    renderActive();
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Actions
+   * ------------------------------------------------------------------ */
+  function toggleRun() {
+    state.channel.running = !state.channel.running;
+    save();
+    render();
+    toast(state.channel.running ? 'Autopilot armed — it will publish on schedule.' : 'Autopilot paused — nothing will post.');
+  }
+
+  function downloadFile(name, text) {
+    const blob = new Blob([text], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  async function exportBackup() {
+    const stamp = new Date().toISOString().slice(0, 10);
+    try {
+      if (sessionKey) {
+        const sealed = await encryptWith(sessionKey, state);
+        downloadFile(`clipforge-${stamp}-locked.json`, JSON.stringify({
+          app: 'clipforge', v: 2, enc: true, exportedAt: nowIso(), salt: sessionSalt, iv: sealed.iv, ct: sealed.ct,
+        }, null, 2));
+        toast('Encrypted backup downloaded. It needs your PIN to open.');
+      } else {
+        downloadFile(`clipforge-${stamp}.json`, JSON.stringify({ app: 'clipforge', v: 2, enc: false, exportedAt: nowIso(), state }, null, 2));
+        toast('Backup downloaded. Set a PIN to export it encrypted.');
+      }
+    } catch (err) {
+      toast('Could not build the backup.');
+    }
+  }
+
+  async function importBackup(file) {
+    let parsed;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch (err) {
+      toast('That file is not a Clipforge backup.');
+      return;
+    }
+    if (!parsed || typeof parsed !== 'object') { toast('That file is not a Clipforge backup.'); return; }
+
+    if (parsed.enc) {
+      if (!subtle) { toast('Encrypted backups cannot be opened in this browser.'); return; }
+      const pin = await askPin('This backup is encrypted. Enter the PIN it was created with.');
+      if (pin == null) return;
+      try {
+        const key = await deriveKey(pin, parsed.salt);
+        const opened = await decryptWith(key, parsed.iv, parsed.ct);
+        state = migrate(opened);
+        sessionKey = key;
+        sessionSalt = parsed.salt;
+        save();
+        boot();
+        toast('Encrypted backup opened and imported.');
+      } catch (err) {
+        toast('That PIN did not open the backup.');
+      }
+      return;
+    }
+
+    const payload = parsed.state || parsed;
+    if (!payload || !payload.channel) { toast('That file is not a Clipforge backup.'); return; }
+    state = migrate(payload);
+    save();
+    boot();
+    toast(parsed.enc === false ? 'Backup imported.' : 'Backup imported.');
+  }
+
+  function resetAll() {
+    if (!window.confirm('Delete the channel, every clip, every scheduled post and the decision log? Export a backup first if you want to keep them.')) return;
+    state = fresh();
+    try { localStorage.removeItem(KEY); } catch (err) { /* ignore */ }
+    lastRun = [];
+    save();
+    render();
+    toast('Everything reset.');
+  }
+
+  function retryPublish(item) {
+    item.status = 'scheduled';
+    item.scheduledAt = new Date(Date.now() - 1000).toISOString();
+    item.attempts = 0;
+    item.decision.verdict = 'scheduled';
+    item.decision.at = nowIso();
+    item.decision.reasons.push('You asked to try publishing again.');
+    log('retry', item.id, 'You requested another publish attempt.');
+    save();
+    tick();
+    render();
+    toast('Trying the publisher again…');
+  }
+
+  function copyPostText(item) {
+    const text = item.title + '\n\n' + item.description;
+    const done = () => toast('Post text copied.');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(() => toast('Could not copy — select the text manually.'));
+    } else {
+      toast('Clipboard is unavailable in this browser.');
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Private vault: PIN lock, unlock, encrypted export
+   * ------------------------------------------------------------------ */
+  let pinResolver = null;
+
+  function askPin(message) {
+    return new Promise(resolve => {
+      pinResolver = resolve;
+      $('#askPinText').textContent = message;
+      $('#askPinInput').value = '';
+      $('#askPinError').textContent = '';
+      $('#askPin').hidden = false;
+      setTimeout(() => $('#askPinInput').focus(), 40);
+    });
+  }
+
+  function closeAskPin(value) {
+    $('#askPin').hidden = true;
+    const resolve = pinResolver;
+    pinResolver = null;
+    if (resolve) resolve(value);
+  }
+
+  function lockScreen(message) {
+    $('#lock').hidden = false;
+    $('#lockError').textContent = message || '';
+    $('#lockPin').value = '';
+    $('#lockPin').focus();
+  }
+
+  async function unlockWithPin() {
+    const pin = $('#lockPin').value;
+    const vault = readVault();
+    if (vault.kind !== 'encrypted') { boot(); return; }
+    if (!subtle) {
+      lockScreen('This browser cannot decrypt here. Open the file in Chrome, Edge, Firefox or Safari over https or from a local file.');
+      return;
+    }
+    if (!pin) { lockScreen('Enter your PIN.'); return; }
+    $('#lockError').textContent = 'Unlocking…';
+    try {
+      const key = await deriveKey(pin, vault.blob.salt);
+      const opened = await decryptWith(key, vault.blob.iv, vault.blob.ct);
+      state = migrate(opened);
+      sessionKey = key;
+      sessionSalt = vault.blob.salt;
+      $('#lock').hidden = true;
+      boot();
+    } catch (err) {
+      lockScreen('That PIN did not unlock this device.');
+    }
+  }
+
+  async function setPin(pin) {
+    if (!subtle) { toast('PIN lock needs https or a local file in a modern browser.'); return false; }
+    const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+    const key = await deriveKey(pin, salt);
+    sessionKey = key;
+    sessionSalt = salt;
+    save();
+    return true;
+  }
+
+  function removePin() {
+    sessionKey = null;
+    sessionSalt = '';
+    save();
+  }
+
+  function renderLockControls() {
+    const stateEl = $('#lockState');
+    const controls = $('#lockControls');
+    if (!stateEl || !controls) return;
+    const locked = !!sessionKey;
+    stateEl.textContent = locked
+      ? 'This device is locked. Clips, the queue, settings and the decision log are encrypted on disk and only open with your PIN.'
+      : 'This device is not locked. Anyone who opens this file on this computer can read and change your channel. Set a PIN to encrypt it.';
+    controls.innerHTML = locked
+      ? `<div class="actions"><button type="button" data-act="change-pin">CHANGE PIN</button><button type="button" class="danger" data-act="remove-lock">REMOVE LOCK</button></div>
+         <p class="note">Keep the PIN safe: it never leaves this browser and there is no reset. Without it, what is stored here stays unreadable. Move to another device with an encrypted backup.</p>`
+      : `<label for="pinA">Choose a PIN (at least 4 characters)</label>
+         <input id="pinA" type="password" autocomplete="new-password" placeholder="PIN">
+         <label for="pinB">Repeat the PIN</label>
+         <input id="pinB" type="password" autocomplete="new-password" placeholder="PIN">
+         <button class="primary" type="button" data-act="set-lock">LOCK THIS APP →</button>
+         <p class="note">The PIN encrypts everything Clipforge keeps in this browser. Free, local, no account.</p>`;
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Wiring
+   * ------------------------------------------------------------------ */
+  document.addEventListener('click', async e => {
+    const tab = e.target.closest('#tabs button');
+    if (tab) { setView(tab.dataset.view); return; }
+
+    const day = e.target.closest('[data-day]');
+    if (day) {
+      const idx = Number(day.dataset.day);
+      const days = state.channel.days.slice();
+      const pos = days.indexOf(idx);
+      if (pos === -1) days.push(idx); else days.splice(pos, 1);
+      state.channel.days = days;
+      save();
+      renderDayChips();
+      return;
+    }
+
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+    const id = btn.dataset.id || '';
+
+    if (act === 'toggle-run') { toggleRun(); return; }
+    if (act === 'run') { runAutopilot(); return; }
+    if (act === 'plan-idea') { planIdea(); return; }
+    if (act === 'goto') { setView(btn.dataset.viewTarget); return; }
+    if (act === 'save-settings') { readSettings(); return; }
+    if (act === 'save-connections') {
+      state.channel.lookup = $('#setLookup').value.trim();
+      state.channel.publish = $('#setPublish').value.trim();
+      save();
+      toast('Connections saved.');
+      render();
+      return;
+    }
+    if (act === 'export') { exportBackup(); return; }
+    if (act === 'import') { $('#importFile').click(); return; }
+    if (act === 'reset') { resetAll(); return; }
+    if (act === 'copy-desc') { const item = byId(id); if (item) copyPostText(item); return; }
+
+    if (act === 'set-lock') {
+      const a = ($('#pinA') || {}).value || '';
+      const b = ($('#pinB') || {}).value || '';
+      if (a.length < 4) { toast('Use at least 4 characters.'); return; }
+      if (a !== b) { toast('The two PINs do not match.'); return; }
+      if (await setPin(a)) { toast('Locked. Your channel is encrypted on this device.'); render(); }
+      return;
+    }
+    if (act === 'change-pin') {
+      const pin = await askPin('Enter a new PIN for this device (at least 4 characters).');
+      if (pin == null) return;
+      if (String(pin).length < 4) { toast('Use at least 4 characters.'); return; }
+      if (await setPin(String(pin))) { toast('PIN updated.'); render(); }
+      return;
+    }
+    if (act === 'remove-lock') {
+      if (!window.confirm('Remove the PIN and keep everything unencrypted on this device?')) return;
+      removePin();
+      render();
+      toast('Lock removed.');
+      return;
+    }
+
+    const item = byId(id);
+    if (!item) return;
+
+    if (act === 'open-editor') { editorId = id; setView('editor'); return; }
+    if (act === 'approve') { approveItem(item); return; }
+    if (act === 'hold') { holdItem(item); render(); toast('Held.'); return; }
+    if (act === 'reject') { rejectItem(item); render(); toast('Rejected.'); return; }
+    if (act === 'publish-now') { publishNow(item); return; }
+    if (act === 'reschedule') { rescheduleItem(item); return; }
+    if (act === 'retry-publish') { retryPublish(item); return; }
+  });
+
+  document.addEventListener('change', e => {
+    if (e.target.id === 'editorPick') {
+      editorId = e.target.value;
+      renderEditor();
+      return;
+    }
+    if (e.target.id === 'importFile') {
+      const file = e.target.files && e.target.files[0];
+      if (file) importBackup(file);
+      e.target.value = '';
+      return;
+    }
+    if (e.target.closest('#view-settings')) {
+      if (e.target.id === 'setMinScore') $('#scoreFloorOut').textContent = e.target.value;
+      if (e.target.id === 'setConfFloor') $('#confFloorOut').textContent = e.target.value + '%';
+    }
+    if (e.target.closest('#view-editor')) onEditorChange(e);
+  });
+
+  document.addEventListener('input', e => {
+    if (e.target.closest('#view-editor')) { onEditorInput(e); return; }
+    if (e.target.id === 'setMinScore') $('#scoreFloorOut').textContent = e.target.value;
+    if (e.target.id === 'setConfFloor') $('#confFloorOut').textContent = e.target.value + '%';
+  });
+
+  window.addEventListener('hashchange', () => setView((location.hash || '#autopilot').replace('#', '')));
+
+  /* ------------------------------------------------------------------ *
+   *  Boot
+   * ------------------------------------------------------------------ */
+  let tickTimer = null;
+
+  function boot() {
+    if (!VIEWS.includes(view)) view = 'autopilot';
+    $$('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+    $$('.view').forEach(sec => { sec.hidden = sec.id !== 'view-' + view; });
+
+    // Backfill a description for clips restored from older saves.
+    state.items.forEach(item => {
+      if (item.kind === 'clip' && !item.description) item.description = buildDescription(item);
+    });
+
+    $('#lock').hidden = true;
+    if (!storageOk) storageBlocked();
+    render();
+    if (!tickTimer) tickTimer = setInterval(tick, 1000);
+  }
+
+  $('#lockUnlock').addEventListener('click', unlockWithPin);
+  $('#lockPin').addEventListener('keydown', e => { if (e.key === 'Enter') unlockWithPin(); });
+  $('#lockForget').addEventListener('click', () => {
+    if (!window.confirm('Erase everything stored on this device? The Clipforge file stays, and any backup you exported still opens with its PIN.')) return;
+    try { localStorage.removeItem(KEY); } catch (err) { /* ignore */ }
+    state = fresh();
+    sessionKey = null;
+    sessionSalt = '';
+    lastRun = [];
+    $('#lock').hidden = true;
+    boot();
+    save();
+  });
+  $('#askPinOk').addEventListener('click', () => closeAskPin($('#askPinInput').value));
+  $('#askPinCancel').addEventListener('click', () => closeAskPin(null));
+  $('#askPinInput').addEventListener('keydown', e => { if (e.key === 'Enter') closeAskPin($('#askPinInput').value); });
+
+  (function start() {
+    const vault = readVault();
+    if (vault.kind === 'encrypted') {
+      lockScreen('');
+      return;
+    }
+    state = migrate(vault.kind === 'plain' ? vault.data : null);
+    boot();
+  })();
+})();
+
+</script>
+</body>
+</html>

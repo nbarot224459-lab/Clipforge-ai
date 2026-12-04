@@ -1,0 +1,22 @@
+{
+  "name": "dafb948807b84e119f086bff",
+  "version": "1.0.0",
+  "description": "A private, free autopilot for your own YouTube channel: it plans the clips, cuts the moment, writes the title / hook / description / tags, schedules the post and (on full autopilot) makes the final call.",
+  "main": "app.js",
+  "scripts": {
+    "build": "node build.mjs && npm run build:worker",
+    "build:worker": "esbuild worker/index.ts --bundle --format=esm --platform=browser --target=es2022 --loader:.html=text --outfile=dist/worker.js",
+    "test:worker": "npm run build:worker && node test/worker.smoke.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@freebuff/auth": "^0.1.0",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
