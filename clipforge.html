@@ -1898,14 +1898,14 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     testing: {
       label: 'Access blocked — app is still in Testing',
       title: 'Google is only letting the testers you listed into this app',
-      plain: 'Your Google Cloud project is in Testing, so Google turns away every account that is not on its test-user list. That is the whole error — the account printed on Google’s page just is not on the list yet.',
+      plain: 'Your Google Cloud project is in Testing, so Google turns away every account that is not on the test-user list of the project this client ID belongs to. That is the whole error — the account printed on Google’s page is not on that project’s list.',
       steps: [
-        'Open <a href="https://console.cloud.google.com/apis/credentials/consent" target="_blank" rel="noopener">the OAuth consent screen</a> for the same project as your client ID. Google may call it <b>Google Auth Platform → Audience</b>.',
-        'Find <b>Test users</b> and press <b>+ ADD USERS</b>.',
-        'Type the Google account Google just refused — the address on its error page — and save it. Add every account you might post from.',
-        'Wait a minute, then press <b>CONNECT YOUTUBE CHANNEL</b> here and approve again.',
+        'Open {consent}. Clipforge’s client ID belongs to Google Cloud project <b>{project}</b>; test users added to any other project do nothing for this client ID.',
+        'Check the project menu at the top of Google Cloud shows that same project. The consent screen may be called <b>Google Auth Platform → Audience</b> now.',
+        'Press <b>+ ADD USERS</b> under <b>Test users</b> and add the address printed on Google’s error page — that exact Gmail, no dots or spaces added — then Save.',
+        'Wait 5–10 minutes (Google does not apply new testers instantly), then press <b>CONNECT YOUTUBE CHANNEL</b> here.',
       ],
-      note: 'Being the project owner does not put you on the list when you sign in with a second Gmail. A Testing app is capped at 100 testers, and Google ends a Testing sign-in after 7 days — reconnect when that happens.',
+      note: 'If that account also shows in Test users on this page, it is almost certainly listed in a different Cloud project than the client ID — the number in step 1 is the one that counts. If the link says “Google Auth Platform not configured”, that is the wrong project too. Not sure which project owns the client? Create a fresh <b>Web application</b> OAuth client in the project where your email is already a test user, add the redirect URI, and paste the new client ID here — that always converges. Still blocked after 10 minutes? Publish the app (same Audience page → <b>Publish app</b>): Google then warns once that the app is unverified and lets you continue, and the weekly reconnect stops. A Testing app is capped at 100 testers, and Google ends a Testing sign-in after 7 days.',
       link: 'https://console.cloud.google.com/apis/credentials/consent',
     },
     redirect: {
@@ -2424,19 +2424,40 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     }
   }
 
+  function ytProjectNumber() {
+    const m = /^(\d{5,})/.exec(ytState().clientId || '');
+    return m ? m[1] : '';
+  }
+
+  function ytProjectLink(target) {
+    const base = /^https?:/.test(target) ? target : 'https://console.cloud.google.com/' + target;
+    const project = ytProjectNumber();
+    if (!project) return base;
+    return base + (base.includes('?') ? '&' : '?') + 'project=' + encodeURIComponent(project);
+  }
+
   function ytStepHtml(step) {
-    return step.replace('{uri}', () => {
-      const uri = redirectUri();
-      return uri
-        ? `<code>${esc(uri)}</code> <button type="button" class="ghost small" data-act="yt-copy-uri">COPY</button>`
-        : '<code>open this app on its hosted link first</code>';
-    });
+    return step
+      .replace('{uri}', () => {
+        const uri = redirectUri();
+        return uri
+          ? `<code>${esc(uri)}</code> <button type="button" class="ghost small" data-act="yt-copy-uri">COPY</button>`
+          : '<code>open this app on its hosted link first</code>';
+      })
+      .replace('{consent}', () => `<a href="${esc(ytProjectLink('apis/credentials/consent'))}" target="_blank" rel="noopener">the consent screen for this exact project</a>`)
+      .replace('{project}', () => {
+        const project = ytProjectNumber();
+        return project ? `${esc(project)}` : 'the project your client ID belongs to';
+      });
   }
 
   function ytFixText(kind) {
     const fix = YT_FIX[kind] || YT_FIX.unknown;
     const steps = fix.steps.map((s, i) => {
-      const plain = s.replace('{uri}', redirectUri() || '(the hosted link)').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+      let plain = s.replace('{uri}', redirectUri() || '(the hosted link)');
+      plain = plain.replace('{consent}', ytProjectLink('apis/credentials/consent'));
+      plain = plain.replace('{project}', ytProjectNumber() || '(the project of your client ID)');
+      plain = plain.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
       return (i + 1) + '. ' + plain;
     }).join('\n');
     return fix.title + '\n\n' + fix.plain + '\n\n' + steps + (fix.note ? '\n\n' + fix.note : '');
@@ -2465,7 +2486,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
       <div class="actions">
         ${again ? '<button type="button" class="primary" data-act="yt-connect">CONNECT AGAIN</button>' : ''}
         <button type="button" class="ghost small" data-act="yt-error-copy">COPY THESE STEPS</button>
-        ${fix.link ? `<a class="chip" href="${fix.link}" target="_blank" rel="noopener">OPEN GOOGLE CONSOLE ↗</a>` : ''}
+        ${fix.link ? `<a class="chip" href="${esc(ytProjectLink(fix.link))}" target="_blank" rel="noopener">OPEN GOOGLE CONSOLE ↗</a>` : ''}
       </div>
       ${raw ? `<details class="yt-raw"><summary>What Google actually said</summary><code>${esc(raw)}</code></details>` : ''}
     </div>`;
@@ -2511,7 +2532,8 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
       </ol>`}
       <label for="ytClientId">OAuth client ID</label>
       <input id="ytClientId" value="${esc(yt.clientId || '')}" placeholder="1234567890-abc123.apps.googleusercontent.com" autocomplete="off" spellcheck="false">
-      <p class="note">Google showing <b>“Access blocked … has not completed the Google verification process”</b>? That only means the account you signed in with is not on your test-user list. <button type="button" class="ghost small" data-act="yt-fix" data-fix="testing">SHOW THE FIX</button></p>
+      ${ytProjectNumber() ? `<p class="note">This client ID belongs to Google Cloud project <b>${esc(ytProjectNumber())}</b> — the Google links in the fixes open that exact project.</p>` : ''}
+      <p class="note">Google showing <b>“Access blocked … has not completed the Google verification process”</b>? That means the account you signed in with is not on the test-user list of this client ID’s project. <button type="button" class="ghost small" data-act="yt-fix" data-fix="testing">SHOW THE FIX</button></p>
       <div class="actions"><button type="button" class="primary" data-act="yt-connect">${yt.clientId ? 'CONNECT YOUTUBE CHANNEL' : 'SAVE AND CONNECT'}</button></div>
       ${uri ? '' : '<p class="note">A downloaded file has no web address, so Google cannot send you back. Open the hosted link to connect.</p>'}
       ${ytTroubleHtml()}`;
