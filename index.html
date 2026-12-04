@@ -134,13 +134,23 @@
 
     <div id="runResults"></div>
 
-    <div class="panel">
-      <div class="tag">FROM AN IDEA · OPTIONAL</div>
-      <h2>No video yet? Plan one</h2>
-      <textarea id="ideaInput" rows="3" placeholder="A 45 second short about why most people quit at week three..."></textarea>
-      <button class="primary" type="button" data-act="plan-idea">BUILD THE PLAN →</button>
+    <div class="panel" id="ideaPanel">
+      <div class="tag">MAKE A VIDEO FROM AN IDEA</div>
+      <h2>Type an idea, get the video</h2>
+      <p class="sub">Write a sentence or the whole script, press one button, and the video is made right here — AI voice, captions, your own title cards, no footage from anyone else.</p>
+      <label for="ideaInput">Your idea</label>
+      <textarea id="ideaInput" rows="3" placeholder="Why most people quit at week three — and the one habit that fixes it..."></textarea>
+      <label for="ideaScript">What the AI voice says <span class="hint">optional · one sentence per line · leave it empty and the app writes it</span></label>
+      <textarea id="ideaScript" rows="4" placeholder="Leave empty and the app writes the script from your idea."></textarea>
+      <label for="ideaVoice">AI voice</label>
+      <select id="ideaVoice"></select>
+      <div class="actions">
+        <button type="button" class="go" data-act="idea-video">MAKE THE VIDEO →</button>
+        <button type="button" data-act="plan-idea">JUST THE PLAN</button>
+      </div>
       <div class="result" id="ideaStatus"></div>
-      <p class="note">The AI writes the script plan — hook, beats, caption, description, tags — and schedules it like any other clip. It needs your render or publisher to become a finished video.</p>
+      <div id="ideaPreview"></div>
+      <p class="note">The video is yours: the AI reads the script over your own title cards and captions. It also lands in the Editor, so you can schedule or publish it like any other post.</p>
     </div>
   </section>
 

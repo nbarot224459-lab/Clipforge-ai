@@ -300,6 +300,10 @@ label{color:#b4bac5}
 #aiPreview video{display:block;width:100%;max-width:340px;margin-top:16px;border-radius:10px;border:1px solid #262b35;background:#05070a}
 #aiPreview .actions{margin-top:12px}
 #aiPreview .chip{display:inline-flex;align-items:center;padding:10px 13px;font-size:10px;letter-spacing:1px;text-transform:uppercase;text-decoration:none}
+#aiPreview video,#ideaPreview video{display:block;width:100%;max-width:340px;margin-top:16px;border-radius:10px;border:1px solid #262b35;background:#05070a}
+#aiPreview .actions,#ideaPreview .actions{margin-top:12px;display:flex;flex-wrap:wrap;gap:10px}
+#aiPreview .chip,#ideaPreview .chip{display:inline-flex;align-items:center;padding:10px 13px;font-size:10px;letter-spacing:1px;text-transform:uppercase;text-decoration:none}
+#ideaPanel .hint,#aiPanel .hint{display:block;margin-top:4px;font-size:11px;letter-spacing:.4px;text-transform:none;color:#7c8390;font-weight:400}
 
 </style>
 </head>
@@ -423,13 +427,23 @@ label{color:#b4bac5}
 
     <div id="runResults"></div>
 
-    <div class="panel">
-      <div class="tag">FROM AN IDEA · OPTIONAL</div>
-      <h2>No video yet? Plan one</h2>
-      <textarea id="ideaInput" rows="3" placeholder="A 45 second short about why most people quit at week three..."></textarea>
-      <button class="primary" type="button" data-act="plan-idea">BUILD THE PLAN →</button>
+    <div class="panel" id="ideaPanel">
+      <div class="tag">MAKE A VIDEO FROM AN IDEA</div>
+      <h2>Type an idea, get the video</h2>
+      <p class="sub">Write a sentence or the whole script, press one button, and the video is made right here — AI voice, captions, your own title cards, no footage from anyone else.</p>
+      <label for="ideaInput">Your idea</label>
+      <textarea id="ideaInput" rows="3" placeholder="Why most people quit at week three — and the one habit that fixes it..."></textarea>
+      <label for="ideaScript">What the AI voice says <span class="hint">optional · one sentence per line · leave it empty and the app writes it</span></label>
+      <textarea id="ideaScript" rows="4" placeholder="Leave empty and the app writes the script from your idea."></textarea>
+      <label for="ideaVoice">AI voice</label>
+      <select id="ideaVoice"></select>
+      <div class="actions">
+        <button type="button" class="go" data-act="idea-video">MAKE THE VIDEO →</button>
+        <button type="button" data-act="plan-idea">JUST THE PLAN</button>
+      </div>
       <div class="result" id="ideaStatus"></div>
-      <p class="note">The AI writes the script plan — hook, beats, caption, description, tags — and schedules it like any other clip. It needs your render or publisher to become a finished video.</p>
+      <div id="ideaPreview"></div>
+      <p class="note">The video is yours: the AI reads the script over your own title cards and captions. It also lands in the Editor, so you can schedule or publish it like any other post.</p>
     </div>
   </section>
 
@@ -1705,6 +1719,7 @@ label{color:#b4bac5}
   let aiVoices = [];
   let aiRendering = false;
   let aiPreview = null;
+  let ideaMade = null;
 
   function aiVoiceId() {
     return state.channel.live.voiceId || AI_VOICE;
@@ -1730,12 +1745,21 @@ label{color:#b4bac5}
     return String(v.name || v.key) + (place ? ' · ' + place : '') + (v.quality ? ' · ' + v.quality : '');
   }
 
+  function fillVoiceSelects() {
+    const current = aiVoiceId();
+    [$('#aiVoice'), $('#ideaVoice')].forEach(select => {
+      if (!select || !aiVoices.length) return;
+      select.innerHTML = aiVoices.map(v => `<option value="${esc(v.key)}" ${v.key === current ? 'selected' : ''}>${esc(aiVoiceLabel(v))}</option>`).join('');
+      select.value = current;
+    });
+  }
+
   async function loadAiVoices() {
-    const select = $('#aiVoice');
-    if (!select) return;
+    const selects = [$('#aiVoice'), $('#ideaVoice')].filter(Boolean);
+    if (!selects.length) return;
     const lib = await loadAi();
     if (!lib) {
-      select.innerHTML = '<option value="">AI voice needs the hosted link and a network once</option>';
+      selects.forEach(select => { select.innerHTML = '<option value="">AI voice needs the hosted link and a network once</option>'; });
       return;
     }
     try {
@@ -1745,14 +1769,13 @@ label{color:#b4bac5}
       const good = english.filter(v => /(medium|high)/.test(v.key));
       aiVoices = (good.length ? good : english.length ? english : all).slice(0, 40);
       const current = aiVoiceId();
-      select.innerHTML = aiVoices.map(v => `<option value="${esc(v.key)}" ${v.key === current ? 'selected' : ''}>${esc(aiVoiceLabel(v))}</option>`).join('');
       if (aiVoices.length && !aiVoices.some(v => v.key === current)) {
         state.channel.live.voiceId = aiVoices[0].key;
         save();
-        select.value = aiVoices[0].key;
       }
+      fillVoiceSelects();
     } catch (err) {
-      select.innerHTML = '<option value="">Could not list the voices</option>';
+      selects.forEach(select => { select.innerHTML = '<option value="">Could not list the voices</option>'; });
     }
   }
 
@@ -1822,7 +1845,7 @@ label{color:#b4bac5}
     g.textAlign = 'right';
     g.fillStyle = '#8b93a1';
     g.font = '600 ' + Math.round(w * 0.023) + 'px Inter, Arial, sans-serif';
-    g.fillText(fmtStamp(o.item.start) + '–' + fmtStamp(o.item.end), w - pad, pad);
+    g.fillText(o.item.idea ? 'FROM AN IDEA' : fmtStamp(o.item.start) + '–' + fmtStamp(o.item.end), w - pad, pad);
     g.textAlign = 'left';
 
     g.fillStyle = '#f5f7fa';
@@ -1852,9 +1875,9 @@ label{color:#b4bac5}
 
     g.fillStyle = '#7c8390';
     g.font = '600 ' + Math.round(w * 0.022) + 'px Inter, Arial, sans-serif';
-    g.fillText('SOURCE · ' + truncate(o.item.source.channel + ' — ' + o.item.source.title, 64), pad, h - h * 0.155);
+    g.fillText(o.item.idea ? 'MADE WITH CLIPFORGE · AI VOICE' : 'SOURCE · ' + truncate(o.item.source.channel + ' — ' + o.item.source.title, 64), pad, h - h * 0.155);
     g.fillStyle = '#c7ff62';
-    g.fillText('FULL STREAM LINKED IN THE POST', pad, h - h * 0.125);
+    g.fillText(o.item.idea ? 'YOUR OWN VIDEO · NO FOOTAGE USED' : 'FULL STREAM LINKED IN THE POST', pad, h - h * 0.125);
 
     const barY = h - h * 0.085;
     g.fillStyle = 'rgba(255,255,255,0.10)';
@@ -1954,6 +1977,130 @@ label{color:#b4bac5}
       if (box) box.textContent = 'Could not render the AI clip: ' + (err && err.message ? err.message : String(err));
     } finally {
       aiRendering = false;
+    }
+  }
+
+  function splitScript(text) {
+    const out = [];
+    String(text).split(/\n+/).forEach(line => {
+      const parts = line.match(/[^.!?]+[.!?]*/g) || [];
+      parts.forEach(part => { const s = part.trim(); if (s.length > 1) out.push(s); });
+    });
+    return out.slice(0, 8);
+  }
+
+  function ideaLines(idea, ch) {
+    const sentences = splitScript(idea);
+    if (sentences.length >= 3) return sentences.slice(0, 8);
+    const first = sentences[0] || ('Here is the idea: ' + String(idea).trim());
+    return [
+      first,
+      'Here is the part almost everyone misses.',
+      'It is not a bigger effort — it is a smaller step you repeat.',
+      'Start with one thing you can do today, then do it again tomorrow.',
+      `That is the whole idea — ${ch.length} seconds, no filler.`,
+    ];
+  }
+
+  function ideaTitle(text) {
+    const seed = firstSentence(text) || 'My idea';
+    const cased = seed.charAt(0).toUpperCase() + seed.slice(1);
+    return truncate(cased.replace(/[.\s]+$/, ''), 92) || 'My idea';
+  }
+
+  function ideaDescription(item) {
+    const lines = [item.hook, '', 'Made with Clipforge from an idea — AI voice and captions over my own title cards, no footage from anyone else.'];
+    lines.push('', 'What the video says:');
+    item.commentary.spoken.forEach((line, i) => lines.push((i + 1) + '. ' + line));
+    lines.push('', item.tags.map(t => '#' + String(t).replace(/[^a-z0-9]/gi, '')).join(' '));
+    return lines.join('\n').trim();
+  }
+
+  async function makeIdeaVideo() {
+    const input = $('#ideaInput');
+    const scriptBox = $('#ideaScript');
+    const status = $('#ideaStatus');
+    const idea = ((input && input.value) || '').trim();
+    const written = ((scriptBox && scriptBox.value) || '').trim();
+    if (status) status.classList.add('show');
+    if (aiRendering) { if (status) status.textContent = 'A video is already rendering — wait for it to finish.'; return; }
+    if (idea.length < 8 && written.length < 8) {
+      if (status) status.textContent = 'Type your idea first — one sentence is enough.';
+      return;
+    }
+    const ch = state.channel;
+    const lines = written ? splitScript(written) : ideaLines(idea, ch);
+    if (!lines.length) { if (status) status.textContent = 'Could not turn that into a script — add a sentence or two.'; return; }
+    if (scriptBox && !written) scriptBox.value = lines.join('\n');
+
+    const kws = topKeywords([idea || written], 6);
+    const item = {
+      id: uid(), kind: 'clip', idea: true, original: true, createdAt: nowIso(),
+      source: { url: '', videoId: '', title: 'Your idea', channel: ch.name, thumbnail: '', views: 0, durationSec: 0 },
+      start: 0, end: 0, style: ch.style, format: ch.format, targetLen: ch.length,
+      hasTranscript: false, segments: [], score: 88, confidence: 0.85,
+      hook: lines[0], title: ideaTitle(idea || written), description: '',
+      tags: uniq(kws.concat((STYLES[ch.style] || STYLES.best).tags, ['shorts', 'idea', 'aivoice'])).slice(0, 12),
+      status: 'review', scheduledAt: '', publishedAt: '', attempts: 0, lastError: '',
+      commentary: {
+        spoken: lines,
+        captions: [truncate(ideaTitle(idea || written), 42).toUpperCase(), 'AN IDEA IN ' + ch.length + ' SECONDS', 'AI VOICE · MADE WITH CLIPFORGE'],
+      },
+      decision: { verdict: 'review', reasons: ['Made from your idea — say OK before it posts.'], at: nowIso() },
+    };
+    item.description = ideaDescription(item);
+    state.items.unshift(item);
+    save();
+    render();
+
+    aiRendering = true;
+    try {
+      const lib = await loadAi();
+      if (!lib) throw new Error('the AI voice could not load — open the hosted link with a network');
+      const voiceId = aiVoiceId();
+      const wavs = [];
+      for (let i = 0; i < lines.length; i++) {
+        if (status) status.textContent = 'Writing the AI voice ' + (i + 1) + ' of ' + lines.length + '…';
+        wavs.push(await lib.predict({ text: lines[i], voiceId }, p => {
+          if (status && p && p.total) status.textContent = 'Downloading the voice model once — ' + Math.round((p.loaded / p.total) * 100) + '%.';
+        }));
+      }
+      if (status) status.textContent = 'Rendering your video — keep this screen open…';
+      const made = await aiRecord(item, wavs);
+      if (ideaMade && ideaMade.url) URL.revokeObjectURL(ideaMade.url);
+      ideaMade = { itemId: item.id, url: made.url, blob: made.blob };
+      item.aiClip = { voiceId, bytes: made.blob.size, madeAt: nowIso() };
+      save();
+      renderIdeaPanel();
+      if (status) status.textContent = 'Your video is ready — ' + (made.blob.size / 1048576).toFixed(1) + ' MB. Save it or publish it. It is also in the Editor.';
+      toast('Your idea is a video ✓');
+    } catch (err) {
+      if (status) status.textContent = 'Could not make the video: ' + (err && err.message ? err.message : String(err));
+    } finally {
+      aiRendering = false;
+    }
+  }
+
+  function publishIdea(itemId) {
+    const item = byId(itemId);
+    if (!item) return;
+    if (!ideaMade || ideaMade.itemId !== itemId || !ideaMade.blob) { toast('Press MAKE THE VIDEO first.'); return; }
+    if (!ytConnected()) { toast('Connect your YouTube channel in Settings first.'); setView('settings'); return; }
+    const file = new File([ideaMade.blob], 'clipforge-idea.webm', { type: 'video/webm' });
+    uploadClip(file, item);
+  }
+
+  function renderIdeaPanel() {
+    const preview = $('#ideaPreview');
+    if (!preview) return;
+    if (ideaMade && ideaMade.url) {
+      if (preview.dataset.url !== ideaMade.url) {
+        preview.innerHTML = `<video controls playsinline preload="metadata" src="${esc(ideaMade.url)}"></video><div class="actions"><a class="chip" href="${esc(ideaMade.url)}" download="clipforge-idea-${esc(ideaMade.itemId)}.webm">SAVE THE VIDEO</a><button type="button" class="go" data-act="idea-publish" data-id="${esc(ideaMade.itemId)}">PUBLISH IT →</button></div>`;
+        preview.dataset.url = ideaMade.url;
+      }
+    } else if (preview.dataset.url) {
+      preview.innerHTML = '';
+      preview.dataset.url = '';
     }
   }
 
@@ -2511,7 +2658,7 @@ label{color:#b4bac5}
   }
 
   function renderActive() {
-    if (view === 'autopilot') { renderBrain(); renderLive(); renderRunResults(); }
+    if (view === 'autopilot') { renderBrain(); renderLive(); renderIdeaPanel(); renderRunResults(); }
     else if (view === 'editor') { renderEditor(); renderAiPanel(); }
     else if (view === 'schedule') renderSchedule();
     else if (view === 'library') renderLibrary();
@@ -4052,6 +4199,8 @@ label{color:#b4bac5}
     if (act === 'ai-hear') { aiHear(); return; }
     if (act === 'ai-render') { aiRender(); return; }
     if (act === 'ai-publish') { publishAi(id); return; }
+    if (act === 'idea-video') { makeIdeaVideo(); return; }
+    if (act === 'idea-publish') { publishIdea(id); return; }
     if (act === 'live-watch') { watchLive(); return; }
     if (act === 'live-stop') { stopLive(); return; }
     if (act === 'live-cut') { liveCut(false); return; }
@@ -4121,9 +4270,10 @@ label{color:#b4bac5}
       renderLive();
       return;
     }
-    if (e.target.id === 'aiVoice') {
+    if (e.target.id === 'aiVoice' || e.target.id === 'ideaVoice') {
       state.channel.live.voiceId = e.target.value || AI_VOICE;
       save();
+      fillVoiceSelects();
       return;
     }
     if (e.target.id === 'liveOriginal') {
@@ -4189,6 +4339,7 @@ label{color:#b4bac5}
     if (!tickTimer) tickTimer = setInterval(tick, 1000);
     finishYtConnect();
     ytRenewInBackground();
+    loadAiVoices();
   }
 
   $('#lockUnlock').addEventListener('click', unlockWithPin);
