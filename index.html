@@ -60,6 +60,7 @@
         <label class="check"><input type="checkbox" id="rightsCheck"> I own this content or have permission to publish clips from it.</label>
         <button class="primary" id="runAutopilot" type="button" data-act="run">RUN AUTOPILOT →</button>
         <div class="result" id="runStatus"></div>
+        <button class="ghost" type="button" data-act="live-jump">CLIP A LIVE STREAM →</button>
         <p class="note">The planner, edit, schedule and decision run locally. Posting happens through the publisher you connect in Settings — nothing is uploaded until then.</p>
       </div>
 
@@ -72,10 +73,58 @@
       </div>
     </div>
 
+    <div class="panel" id="livePanel">
+      <div class="tag">03 / LIVE PILOT</div>
+      <h2>Clip a live stream while it is live</h2>
+      <p class="sub">Any creator's live link — yours or theirs. The pilot keeps the stream in front of you and the stream clock running, so when the moment appears one press cuts it: it trims off your reaction time and keeps the last clip-length window. Every live cut is credited to the creator, lands in Editor and Schedule, and goes through the same decision as any other clip.</p>
+
+      <div id="liveIdle">
+        <label for="liveUrl">Live stream link</label>
+        <input id="liveUrl" placeholder="https://www.youtube.com/live/…" autocomplete="off" spellcheck="false">
+        <button class="primary" type="button" data-act="live-watch">WATCH THIS LIVE STREAM →</button>
+      </div>
+
+      <div id="liveActive" hidden>
+        <div class="live-bar">
+          <span class="live-badge"><span class="dot"></span>LIVE</span>
+          <b id="liveClock">0:00</b>
+          <span class="muted" id="liveMeta"></span>
+        </div>
+        <div class="frame live-frame" id="liveFrame" hidden></div>
+        <button class="primary live-cut" id="liveCut" type="button" data-act="live-cut">CUT THE LAST 45s →</button>
+        <p class="live-hint" id="liveHint" hidden></p>
+        <p class="live-err" id="liveErr" hidden></p>
+        <div class="actions"><button type="button" data-act="live-stop">STOP WATCHING</button><button type="button" data-act="goto" data-view-target="editor">OPEN THE EDITOR →</button></div>
+        <div id="liveCuts"></div>
+      </div>
+
+      <div class="grid two live-tune">
+        <div>
+          <label for="liveReaction">Your reaction time <b id="liveReactionOut">8s</b></label>
+          <input id="liveReaction" type="range" min="0" max="30" step="1" value="8">
+          <p class="note">How long it takes you to press after the moment happens. It comes off the end of every cut, so the clip keeps the moment you saw.</p>
+        </div>
+        <div>
+          <label for="liveAuto">Auto-cut while it plays</label>
+          <select id="liveAuto">
+            <option value="0">Off — only when I press</option>
+            <option value="60">Every minute</option>
+            <option value="120">Every 2 minutes</option>
+            <option value="300">Every 5 minutes</option>
+            <option value="600">Every 10 minutes</option>
+          </select>
+          <label for="liveOffset">Already live for (minutes)</label>
+          <input id="liveOffset" type="number" min="0" max="1440" step="1" placeholder="0">
+          <p class="note">Only needed when the player's clock starts at 0:00 on a stream that has been running longer.</p>
+        </div>
+      </div>
+      <p class="note">The stream cannot be recorded while it is live, so Clipforge keeps the exact timestamps and the post; add the file when the stream's recording is ready (or use YouTube's own clip button on the same moment). The player needs the hosted link, not the downloaded file. Only clip streams you have permission to reuse — the creator is credited in every description.</p>
+    </div>
+
     <div id="runResults"></div>
 
     <div class="panel">
-      <div class="tag">03 / ORIGINAL VIDEO</div>
+      <div class="tag">04 / ORIGINAL VIDEO</div>
       <h2>Plan a video from an idea</h2>
       <textarea id="ideaInput" rows="3" placeholder="A 45 second short about why most people quit at week three..."></textarea>
       <button class="primary" type="button" data-act="plan-idea">BUILD THE PLAN →</button>

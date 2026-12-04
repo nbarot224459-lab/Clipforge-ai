@@ -154,6 +154,7 @@
         lookup: 'https://solitary-butterfly-7f69.nbarot224459.workers.dev/',
         publish: '',
         yt: ytDefaults(),
+        live: liveDefaults(),
         running: true,
       },
       items: [],
@@ -175,11 +176,17 @@
     if (!STYLES[ch.style]) ch.style = 'best';
     if (!FORMATS[ch.format]) ch.format = '9:16';
     ch.yt = Object.assign(ytDefaults(), ch.yt && typeof ch.yt === 'object' ? ch.yt : {});
+    ch.live = Object.assign(liveDefaults(), ch.live && typeof ch.live === 'object' ? ch.live : {});
+    ch.live.reactionSec = clamp(Number(ch.live.reactionSec) || 0, 0, 60);
+    ch.live.autoEverySec = [0, 60, 120, 300, 600].includes(Number(ch.live.autoEverySec)) ? Number(ch.live.autoEverySec) : 0;
+    ch.live.offsetSec = clamp(Number(ch.live.offsetSec) || 0, 0, 86400);
+    if (typeof ch.live.startedAt !== 'string') ch.live.startedAt = '';
     if (!['auto', 'review', 'draft'].includes(ch.autonomy)) ch.autonomy = 'auto';
 
     const items = Array.isArray(raw.items) ? raw.items.filter(i => i && i.id && i.source) : [];
     items.forEach(i => {
       i.status = i.status || 'review';
+      i.live = Boolean(i.live || (i.source && i.source.live));
       i.tags = Array.isArray(i.tags) ? i.tags : [];
       i.segments = Array.isArray(i.segments) ? i.segments : [];
       i.decision = i.decision || { verdict: 'review', reasons: [], at: i.createdAt || nowIso() };
@@ -607,13 +614,20 @@
   function buildDescription(item) {
     const source = item.source;
     const lines = [item.hook];
-    const summary = buildSummary({ segments: item.segments }, item.hook);
-    const norm = s => String(s).toLowerCase().replace(/[^a-z0-9 ]/g, '').slice(0, 32);
-    if (summary && norm(summary) !== norm(item.hook)) lines.push('', summary);
+    if (item.segments.length) {
+      const summary = buildSummary({ segments: item.segments }, item.hook);
+      const norm = s => String(s).toLowerCase().replace(/[^a-z0-9 ]/g, '').slice(0, 32);
+      if (summary && norm(summary) !== norm(item.hook)) lines.push('', summary);
+    }
     if (source.url && source.videoId) {
       lines.push('');
-      lines.push(`Clip ${fmtStamp(item.start)}–${fmtStamp(item.end)} of “${source.title}” by ${source.channel}.`);
-      lines.push(`Full video: ${source.url}${source.url.includes('?') ? '&' : '?'}t=${Math.floor(item.start)}s`);
+      if (item.live || source.live) {
+        lines.push(`Cut live at ${fmtStamp(item.start)}–${fmtStamp(item.end)} from “${source.title}” by ${source.channel}.`);
+        lines.push(`Full stream: ${source.url}${source.url.includes('?') ? '&' : '?'}t=${Math.floor(item.start)}s`);
+      } else {
+        lines.push(`Clip ${fmtStamp(item.start)}–${fmtStamp(item.end)} of “${source.title}” by ${source.channel}.`);
+        lines.push(`Full video: ${source.url}${source.url.includes('?') ? '&' : '?'}t=${Math.floor(item.start)}s`);
+      }
     }
     if (item.kind === 'script') lines.push('', 'Original video script — needs a render before it can post.');
     lines.push('', item.tags.map(t => '#' + t.replace(/[^a-z0-9]/gi, '')).join(' '));
@@ -781,11 +795,284 @@
   let ticking = false;
   function tick() {
     updateCountdowns();
+    liveTick();
     if (ticking || !state.channel.running) return;
     const due = state.items.filter(i => i.status === 'scheduled' && i.scheduledAt && new Date(i.scheduledAt).getTime() <= Date.now());
     if (!due.length) return;
     ticking = true;
     Promise.all(due.map(dispatch)).finally(() => { ticking = false; });
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Live pilot — watch a live stream and cut the moment as it happens
+   * ------------------------------------------------------------------ */
+  let ytApiState = 'idle';
+  let ytApiQueue = [];
+  let ytPlayer = null;
+  let liveMounting = false;
+  let liveCutting = false;
+
+  function onYtApi(fn) {
+    if (window.YT && window.YT.Player) { fn(); return; }
+    ytApiQueue.push(fn);
+    if (ytApiState !== 'idle') return;
+    ytApiState = 'loading';
+    const previous = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = function () {
+      if (typeof previous === 'function') { try { previous(); } catch (err) { /* ignore */ } }
+      ytApiState = 'ready';
+      ytApiQueue.splice(0).forEach(cb => { try { cb(); } catch (err) { /* ignore */ } });
+    };
+    const script = document.createElement('script');
+    script.src = 'https://www.youtube.com/iframe_api';
+    script.async = true;
+    script.onerror = () => { ytApiState = 'failed'; };
+    document.head.appendChild(script);
+  }
+
+  function liveHint(text) {
+    const el = $('#liveHint');
+    if (!el) return;
+    el.textContent = text || '';
+    el.hidden = !text;
+  }
+
+  function liveFail(message) {
+    state.channel.live.lastError = message;
+    save();
+    renderLive();
+  }
+
+  function destroyLivePlayer() {
+    if (ytPlayer && typeof ytPlayer.destroy === 'function') {
+      try { ytPlayer.destroy(); } catch (err) { /* ignore */ }
+    }
+    ytPlayer = null;
+    liveMounting = false;
+    const frame = $('#liveFrame');
+    if (frame) { frame.hidden = true; frame.innerHTML = ''; }
+    liveHint('');
+  }
+
+  function mountLive(videoId) {
+    const frame = $('#liveFrame');
+    if (!frame) return;
+    destroyLivePlayer();
+    frame.hidden = false;
+    frame.innerHTML = '<div id="livePlayerHost"></div>';
+    liveMounting = true;
+    onYtApi(() => {
+      liveMounting = false;
+      if (!$('#livePlayerHost')) return;
+      if (ytApiState === 'failed') { liveFail('The live player could not load. Open the hosted link and try again.'); return; }
+      try {
+        ytPlayer = new window.YT.Player($('#livePlayerHost'), {
+          videoId,
+          playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1, iv_load_policy: 3 },
+          events: {
+            onReady: ev => {
+              try { ev.target.playVideo(); } catch (err) { /* ignore */ }
+              liveHint('Press play in the player if the stream does not start on its own.');
+            },
+            onStateChange: ev => {
+              const st = ev && ev.data;
+              if (st === 1) liveHint('');
+              else if (st === 3) liveHint('Buffering…');
+              else if (st === 0) liveHint('The stream ended. The player shows the recording now — you can still cut from it.');
+              else liveHint('Press play in the player to keep the clock in step with the picture.');
+            },
+            onError: ev => liveFail('YouTube cannot play this stream here (player error ' + (ev && ev.data) + '). If it is private or age-restricted, open it on YouTube first.'),
+          },
+        });
+      } catch (err) {
+        liveFail('The live player could not start in this browser.');
+      }
+    });
+  }
+
+  function liveNowSec() {
+    const live = state.channel.live;
+    if (ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
+      let t = 0;
+      try { t = Number(ytPlayer.getCurrentTime()) || 0; } catch (err) { t = 0; }
+      if (t > 0) return Math.round(t);
+    }
+    const watched = live.startedAt ? (Date.now() - new Date(live.startedAt).getTime()) / 1000 : 0;
+    return Math.max(0, Math.round(watched + (Number(live.offsetSec) || 0)));
+  }
+
+  async function watchLive() {
+    const input = $('#liveUrl');
+    const live = state.channel.live;
+    const url = ((input && input.value) || '').trim() || live.url || '';
+    const videoId = videoIdFromUrl(url);
+    if (!videoId) { toast('Paste the live stream link first.'); return; }
+    const same = live.videoId === videoId;
+    live.url = url;
+    live.videoId = videoId;
+    live.startedAt = nowIso();
+    live.lastAutoAt = Date.now();
+    live.lastError = '';
+    live.offsetSec = Math.max(0, (Number(($('#liveOffset') || {}).value) || 0) * 60);
+    if (!same) { live.title = ''; live.channel = ''; live.thumbnail = ''; }
+    if (!live.title) live.title = 'Live stream';
+    if (!live.thumbnail) live.thumbnail = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+    const reaction = $('#liveReaction');
+    if (reaction) live.reactionSec = clamp(Number(reaction.value) || 0, 0, 60);
+    const auto = $('#liveAuto');
+    if (auto) live.autoEverySec = Number(auto.value) || 0;
+    save();
+    render();
+    toast('Watching the live stream — cut the moment when it happens.');
+    try {
+      const meta = await lookupVideo(url).catch(() => lookupOembed(url));
+      if (meta && meta.videoId === live.videoId) {
+        live.title = meta.title || live.title;
+        live.channel = meta.channel || live.channel;
+        live.thumbnail = meta.thumbnail || live.thumbnail;
+        save();
+        renderLive();
+      }
+    } catch (err) { /* the stream plays without a title */ }
+  }
+
+  function stopLive() {
+    const live = state.channel.live;
+    if (!live.startedAt) return;
+    destroyLivePlayer();
+    live.startedAt = '';
+    live.lastAutoAt = 0;
+    live.lastError = '';
+    save();
+    renderLive();
+    toast('Live pilot stopped.');
+  }
+
+  function liveCut(auto) {
+    const live = state.channel.live;
+    const ch = state.channel;
+    if (!live.startedAt || !live.videoId) return;
+    if (liveCutting) return;
+    if (Date.now() - (Number(live.lastCutMs) || 0) < 1500) return;
+
+    const clock = liveNowSec();
+    const reaction = clamp(Number(live.reactionSec) || 0, 0, 60);
+    const end = Math.max(0, clock - reaction);
+    const start = Math.max(0, end - ch.length);
+    if (end - start < 6) { toast('Wait a few more seconds, then cut.'); return; }
+
+    liveCutting = true;
+    const source = {
+      url: live.url,
+      videoId: live.videoId,
+      title: live.title || 'Live stream',
+      channel: live.channel || 'Live creator',
+      thumbnail: live.thumbnail,
+      views: 0,
+      durationSec: 0,
+      live: true,
+    };
+    const item = {
+      id: uid(),
+      kind: 'clip',
+      live: true,
+      createdAt: nowIso(),
+      source,
+      start: Math.round(start),
+      end: Math.round(end),
+      style: ch.style,
+      format: ch.format,
+      targetLen: ch.length,
+      hasTranscript: false,
+      segments: [],
+      score: 96,
+      confidence: 0.95,
+      hook: '',
+      title: '',
+      description: '',
+      tags: [],
+      status: 'review',
+      scheduledAt: '',
+      publishedAt: '',
+      attempts: 0,
+      lastError: '',
+    };
+    const base = source.title && source.title !== 'Live stream' ? source.title : source.channel + ' live';
+    item.title = truncate(base + ' — the moment at ' + fmtStamp(item.end), 92);
+    item.hook = 'The moment at ' + fmtStamp(item.end) + ', cut live.';
+    item.tags = uniq(buildTags({ segments: [] }, ch.style).concat(['live', 'stream'])).slice(0, 12);
+    item.description = buildDescription(item);
+
+    state.items.unshift(item);
+    live.lastCutMs = Date.now();
+    live.lastCutAt = nowIso();
+    live.cuts = (Number(live.cuts) || 0) + 1;
+    live.lastError = '';
+    decideItem(item);
+    log('live', item.id, `${auto ? 'Auto-cut' : 'Cut'} the live moment at ${fmtStamp(item.end)} from “${truncate(source.title, 44)}”.`);
+    save();
+    liveCutting = false;
+    render();
+    toast((auto ? 'Auto-cut' : 'Cut') + ' at ' + fmtStamp(item.end) + ' ✓');
+  }
+
+  function liveTick() {
+    const live = state.channel.live;
+    if (!live || !live.startedAt) return;
+    const clock = $('#liveClock');
+    if (clock) clock.textContent = fmtStamp(liveNowSec());
+    const every = Number(live.autoEverySec) || 0;
+    if (!every) return;
+    const anchor = Number(live.lastAutoAt) || new Date(live.startedAt).getTime();
+    if (Date.now() - anchor < every * 1000) return;
+    live.lastAutoAt = Date.now();
+    liveCut(true);
+  }
+
+  function renderLive() {
+    const idle = $('#liveIdle');
+    const active = $('#liveActive');
+    if (!idle || !active) return;
+    const live = state.channel.live;
+    const watching = Boolean(live.startedAt && live.videoId);
+    idle.hidden = watching;
+    active.hidden = !watching;
+    const frame = $('#liveFrame');
+    if (frame) frame.hidden = !watching;
+    if (!watching && ytPlayer) destroyLivePlayer();
+
+    const reaction = clamp(Number(live.reactionSec) || 0, 0, 60);
+    const slider = $('#liveReaction');
+    if (slider && document.activeElement !== slider) slider.value = reaction;
+    const out = $('#liveReactionOut');
+    if (out) out.textContent = reaction + 's';
+    const auto = $('#liveAuto');
+    if (auto && document.activeElement !== auto) auto.value = String(live.autoEverySec || 0);
+    const offset = $('#liveOffset');
+    if (offset && document.activeElement !== offset) offset.value = live.offsetSec ? String(Math.round(live.offsetSec / 60)) : '';
+
+    const cut = $('#liveCut');
+    if (cut) cut.textContent = 'CUT THE LAST ' + state.channel.length + 's →';
+    const clock = $('#liveClock');
+    if (clock) clock.textContent = fmtStamp(liveNowSec());
+    const meta = $('#liveMeta');
+    if (meta) meta.textContent = truncate(live.title || 'Live stream', 54) + (live.channel ? ' · ' + live.channel : '');
+
+    const err = $('#liveErr');
+    if (err) {
+      err.hidden = !live.lastError;
+      err.textContent = live.lastError || '';
+    }
+
+    if (watching && !ytPlayer && !liveMounting && frame) mountLive(live.videoId);
+
+    const cuts = $('#liveCuts');
+    if (cuts) {
+      const made = state.items.filter(i => i.live).slice(0, 4);
+      cuts.innerHTML = made.length
+        ? '<div class="group-title">Cut from the stream</div>' + made.map(i => `<div class="live-cut-row"><b>${esc(fmtStamp(i.start))}–${esc(fmtStamp(i.end))}</b><span>${esc(truncate(i.title, 58))}</span><button type="button" data-act="open-editor" data-id="${i.id}">EDIT</button></div>`).join('')
+        : `<p class="muted" style="margin-top:12px">No cut yet — the second the moment appears, press <b>CUT</b>. It keeps the last ${state.channel.length}s and takes your reaction time off the end.</p>`;
+    }
   }
 
   /* ------------------------------------------------------------------ *
@@ -1086,7 +1373,7 @@
   }
 
   function renderActive() {
-    if (view === 'autopilot') { renderBrain(); renderRunResults(); }
+    if (view === 'autopilot') { renderBrain(); renderLive(); renderRunResults(); }
     else if (view === 'editor') renderEditor();
     else if (view === 'schedule') renderSchedule();
     else if (view === 'library') renderLibrary();
@@ -1152,6 +1439,7 @@
       ['Floors', ch.minScore + ' score · ' + pct(ch.confidenceFloor) + ' confidence'],
       ['Cadence', ch.days.length + '×/week at ' + ch.hours.join(' and ')],
       ['YouTube', ch.yt && ch.yt.accessToken ? (ch.yt.title || 'Connected') : 'Not connected'],
+      ['Live pilot', ch.live && ch.live.startedAt ? 'watching ' + (ch.live.title || 'a stream') : 'not watching'],
       ['Publisher endpoint', ch.publish ? 'Set' : 'Not set'],
     ];
     $('#brainSummary').innerHTML = rows.map(r => `<div class="kv"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('');
@@ -1196,7 +1484,7 @@
     return `<article class="item">
       <div class="thumb">${img}<span class="len">${fmtLen(item.end - item.start)}</span></div>
       <div>
-        <div class="item-top">${statusChip(item.status)}<span class="muted">${when}</span>${item.kind === 'script' ? '<span class="chip solid">SCRIPT</span>' : ''}</div>
+        <div class="item-top">${statusChip(item.status)}<span class="muted">${when}</span>${item.live ? '<span class="chip live-chip">LIVE CUT</span>' : ''}${item.kind === 'script' ? '<span class="chip solid">SCRIPT</span>' : ''}</div>
         <h3>${esc(item.title)}</h3>
         <p class="muted">${esc(truncate(item.hook, 120))}</p>
         <div class="score"><span style="width:${Math.round(item.score)}%"></span></div>
@@ -1387,7 +1675,7 @@
     const when = item.scheduledAt ? `${esc(fmtDay(item.scheduledAt))}<br><span>${esc(fmtClock(item.scheduledAt))}${item.status === 'scheduled' ? ` · <span class="cd" data-until="${esc(item.scheduledAt)}"></span>` : ''}</span>` : '—';
     const meta = item.kind === 'script'
       ? 'Script plan · needs a render'
-      : `${esc(item.source.channel)} · ${esc(fmtStamp(item.start))}–${esc(fmtStamp(item.end))}`;
+      : `${esc(item.source.channel)} · ${esc(fmtStamp(item.start))}–${esc(fmtStamp(item.end))}${item.live ? ' · live' : ''}`;
     const actions = waiting
       ? `<button type="button" class="go" data-act="approve" data-id="${item.id}">APPROVE</button><button type="button" data-act="open-editor" data-id="${item.id}">EDIT</button>`
       : item.status === 'scheduled'
@@ -1445,6 +1733,27 @@
 
   function ytDefaults() {
     return { clientId: '', accessToken: '', refreshToken: '', expiresAt: 0, id: '', title: '', avatar: '', connectedAt: '', lastOkAt: '', lastError: null };
+  }
+
+  // The live pilot: the one stream being watched, the clock that cuts from it and how
+  // patient the cut should be. Everything else (clips, schedule) lives in the normal state.
+  function liveDefaults() {
+    return {
+      url: '',
+      videoId: '',
+      title: '',
+      channel: '',
+      thumbnail: '',
+      startedAt: '',
+      offsetSec: 0,
+      reactionSec: 8,
+      autoEverySec: 0,
+      lastAutoAt: 0,
+      lastCutMs: 0,
+      lastCutAt: '',
+      cuts: 0,
+      lastError: '',
+    };
   }
 
   // Google's OAuth failures, rewritten as what the person can actually do.
@@ -2576,6 +2885,16 @@
       return;
     }
 
+    if (act === 'live-watch') { watchLive(); return; }
+    if (act === 'live-stop') { stopLive(); return; }
+    if (act === 'live-cut') { liveCut(false); return; }
+    if (act === 'live-jump') {
+      setView('autopilot');
+      const panel = $('#livePanel');
+      if (panel && panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
     const item = byId(id);
     if (!item) return;
 
@@ -2620,6 +2939,25 @@
       e.target.value = '';
       return;
     }
+    if (e.target.id === 'liveAuto') {
+      const every = Number(e.target.value) || 0;
+      state.channel.live.autoEverySec = every;
+      state.channel.live.lastAutoAt = Date.now();
+      save();
+      toast(every ? 'Auto-cut on — cuts every ' + (every / 60) + ' minute' + (every === 60 ? '' : 's') + ' while the stream plays.' : 'Auto-cut off — you press when the moment happens.');
+      return;
+    }
+    if (e.target.id === 'liveReaction') {
+      state.channel.live.reactionSec = clamp(Number(e.target.value) || 0, 0, 60);
+      save();
+      renderLive();
+      return;
+    }
+    if (e.target.id === 'liveOffset') {
+      state.channel.live.offsetSec = clamp((Number(e.target.value) || 0) * 60, 0, 86400);
+      save();
+      return;
+    }
     if (e.target.closest('#view-settings')) {
       if (e.target.id === 'setMinScore') $('#scoreFloorOut').textContent = e.target.value;
       if (e.target.id === 'setConfFloor') $('#confFloorOut').textContent = e.target.value + '%';
@@ -2629,6 +2967,13 @@
 
   document.addEventListener('input', e => {
     if (e.target.closest('#view-editor')) { onEditorInput(e); return; }
+    if (e.target.id === 'liveReaction') {
+      state.channel.live.reactionSec = clamp(Number(e.target.value) || 0, 0, 60);
+      const out = $('#liveReactionOut');
+      if (out) out.textContent = state.channel.live.reactionSec + 's';
+      save();
+      return;
+    }
     if (e.target.id === 'setMinScore') $('#scoreFloorOut').textContent = e.target.value;
     if (e.target.id === 'setConfFloor') $('#confFloorOut').textContent = e.target.value + '%';
   });
@@ -2653,6 +2998,8 @@
 
     $('#lock').hidden = true;
     if (!storageOk) storageBlocked();
+    const liveUrl = $('#liveUrl');
+    if (liveUrl && !liveUrl.value) liveUrl.value = state.channel.live.url || '';
     render();
     if (!tickTimer) tickTimer = setInterval(tick, 1000);
     finishYtConnect();
