@@ -314,3 +314,9 @@ label{color:#b4bac5}
 .quality .q.on{border-color:#c7ff62;background:rgba(199,255,98,0.10);color:#c7ff62}
 .quality .q.on span{color:#a9c98c}
 .quality .voice-note{flex:1 0 100%;margin:2px 0 0}
+
+/* Saving voices on the device */
+.voice-save{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 8px;border-top:1px solid #232832;background:#0b0e13}
+.voice-save .chip{background:rgba(255,255,255,0.05);border:1px solid #2b323d;border-radius:999px;color:#c9d1dc;font-size:9px;letter-spacing:1px;padding:8px 10px;cursor:pointer;display:inline-flex;align-items:center}
+.voice-save .chip[disabled]{opacity:.4;cursor:default}
+.voice-tag.saved{background:rgba(255,255,255,0.08);color:#aab2bf}

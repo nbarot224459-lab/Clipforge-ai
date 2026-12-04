@@ -330,6 +330,12 @@ label{color:#b4bac5}
 .quality .q.on span{color:#a9c98c}
 .quality .voice-note{flex:1 0 100%;margin:2px 0 0}
 
+/* Saving voices on the device */
+.voice-save{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 8px;border-top:1px solid #232832;background:#0b0e13}
+.voice-save .chip{background:rgba(255,255,255,0.05);border:1px solid #2b323d;border-radius:999px;color:#c9d1dc;font-size:9px;letter-spacing:1px;padding:8px 10px;cursor:pointer;display:inline-flex;align-items:center}
+.voice-save .chip[disabled]{opacity:.4;cursor:default}
+.voice-tag.saved{background:rgba(255,255,255,0.08);color:#aab2bf}
+
 </style>
 </head>
 <body>
@@ -455,7 +461,7 @@ label{color:#b4bac5}
     <div class="panel" id="ideaPanel">
       <div class="tag">MAKE A VIDEO FROM AN IDEA</div>
       <h2>Type an idea, get the video</h2>
-      <p class="sub">Write a sentence or the whole script, press one button, and the video is made right here — AI voice, captions, your own title cards, no footage from anyone else.</p>
+      <p class="sub">Write a sentence or the whole script and the bot does the rest: it writes the script, voices it, edits the captions, title, description and tags, makes the video right here, and slots it into your calendar — your own title cards, no footage from anyone else.</p>
       <label for="ideaInput">Your idea</label>
       <textarea id="ideaInput" rows="3" placeholder="Why most people quit at week three — and the one habit that fixes it..."></textarea>
       <label for="ideaScript">What the AI voice says <span class="hint">optional · one sentence per line · leave it empty and the app writes it</span></label>
@@ -465,7 +471,7 @@ label{color:#b4bac5}
       <div class="label">Clip quality <span class="hint">higher looks sharper and takes longer</span></div>
       <div class="quality" id="ideaQuality"></div>
       <div class="actions">
-        <button type="button" class="go" data-act="idea-video">MAKE THE VIDEO →</button>
+        <button type="button" class="go" data-act="idea-video">MAKE AND EDIT THE VIDEO →</button>
         <button type="button" data-act="plan-idea">JUST THE PLAN</button>
       </div>
       <div class="result" id="ideaStatus"></div>
@@ -487,7 +493,7 @@ label{color:#b4bac5}
     <div class="panel" id="aiPanel" hidden>
       <div class="tag">AI VOICEOVER</div>
       <h2>Let the AI narrate it</h2>
-      <p class="sub">The AI reads your take over the clip in a real neural voice — not your voice, and not the creator's. It downloads the voice once (about 60 MB), then works offline and renders the whole clip in this browser.</p>
+      <p class="sub">The AI reads your take over the clip in a real neural voice — not your voice, and not the creator's. Each voice is about 60 MB and is kept on this device after the first use, so it is never downloaded twice.</p>
       <div class="label">AI voice <span class="hint">hear a few, then use the one you like</span></div>
       <div class="voicebox" id="aiVoices"></div>
       <div class="label">Clip quality <span class="hint">higher looks sharper and takes longer</span></div>
@@ -1780,6 +1786,10 @@ label{color:#b4bac5}
   let aiVoices = [];
   let aiPicked = null;
   let aiPlaying = null;
+  let voiceSaved = [];
+  let voiceSaving = false;
+  let voiceSaveStopped = false;
+  let voiceSaveText = '';
   const aiSamples = new Map();
   const AI_SAMPLE = 'Hi, this is how I sound. Pick me if you like it.';
   let aiRendering = false;
@@ -1818,22 +1828,106 @@ label{color:#b4bac5}
     return [$('#aiVoices'), $('#ideaVoices')].filter(Boolean);
   }
 
+  function voiceBytes(v) {
+    if (!v || !v.files) return 0;
+    return Object.values(v.files).reduce((sum, f) => sum + (Number(f && f.size_bytes) || 0), 0);
+  }
+
+  function fmtMb(bytes) {
+    return bytes >= 1073741824 ? (bytes / 1073741824).toFixed(1) + ' GB' : Math.max(1, Math.round(bytes / 1048576)) + ' MB';
+  }
+
+  function setVoiceStatus(text) {
+    voiceSaveText = text;
+    $$('[data-voice-save]').forEach(el => { el.textContent = text; });
+  }
+
+  function voiceSaveLine() {
+    if (voiceSaving) return voiceSaveText || 'Saving the voices…';
+    const total = aiVoices.reduce((sum, v) => sum + voiceBytes(v), 0);
+    if (!voiceSaved.length) return aiVoices.length + ' voices · ' + fmtMb(total) + ' to keep all of them on this device.';
+    if (voiceSaved.length >= aiVoices.length) return 'All ' + aiVoices.length + ' voices are stored here — none of them will download again.';
+    return voiceSaved.length + ' of ' + aiVoices.length + ' saved · ' + fmtMb(total) + ' for all of them.';
+  }
+
   function renderVoices() {
     const boxes = voiceBoxes();
     if (!boxes.length) return;
     const inUse = aiVoiceId();
     const picked = aiPicked || inUse;
     const pickedLabel = picked === inUse ? 'THIS VOICE' : (aiVoiceLabel(voiceByKey(picked) || {}) || 'THIS VOICE');
-    const html = aiVoices.map(v => {
+    const rows = aiVoices.map(v => {
       const label = aiVoiceLabel(v);
       const playing = aiPlaying === v.key;
       return `<div class="voice-row${v.key === picked ? ' pick' : ''}${v.key === inUse ? ' sel' : ''}">
-        <button type="button" class="voice-pick" data-act="voice-pick" data-voice="${esc(v.key)}">${esc(label)}${v.key === inUse ? '<span class="voice-tag">IN USE</span>' : ''}</button>
+        <button type="button" class="voice-pick" data-act="voice-pick" data-voice="${esc(v.key)}">${esc(label)}${v.key === inUse ? '<span class="voice-tag">IN USE</span>' : ''}${voiceSaved.includes(v.key) ? '<span class="voice-tag saved">SAVED</span>' : ''}</button>
         <button type="button" class="voice-hear" data-act="voice-hear" data-voice="${esc(v.key)}">${playing ? 'PLAYING…' : 'HEAR'}</button>
       </div>`;
     }).join('') + `<div class="voice-confirm"><button type="button" class="go" data-act="voice-use" ${picked === inUse ? 'disabled' : ''}>USE ${esc(pickedLabel)}</button>
       <span class="voice-note">${picked === inUse ? 'This voice narrates everything — hear another, then use it.' : 'Hear it first, then use it — the Editor and the idea tool switch together.'}</span></div>`;
+    const saveRow = `<div class="voice-save"><button type="button" class="chip" data-act="voice-save-all" ${voiceSaving ? 'disabled' : ''}>${voiceSaving ? 'SAVING…' : 'SAVE ALL VOICES ON THIS DEVICE'}</button>
+      <button type="button" class="chip" data-act="voice-save-stop" ${voiceSaving ? '' : 'disabled'}>STOP</button>
+      <span class="voice-note" data-voice-save>${esc(voiceSaveLine())}</span></div>`;
+    const html = rows + saveRow;
     boxes.forEach(box => { box.innerHTML = html; });
+  }
+
+  async function savedVoiceKeys() {
+    const root = await navigator.storage.getDirectory();
+    const keys = [];
+    const walk = async (dir, depth) => {
+      if (depth > 5) return;
+      for await (const [name, handle] of dir.entries()) {
+        if (handle.kind === 'directory') { await walk(handle, depth + 1); continue; }
+        if (name.endsWith('.onnx')) keys.push(name.slice(0, -5));
+      }
+    };
+    await walk(await root.getDirectoryHandle('piper', { create: true }), 0);
+    return keys;
+  }
+
+  async function loadVoiceSaved() {
+    try {
+      voiceSaved = await savedVoiceKeys();
+      renderVoices();
+    } catch (err) { voiceSaved = []; }
+  }
+
+  async function saveAllVoices() {
+    const lib = await loadAi();
+    if (!lib) { toast('The voices need the hosted link and a network once.'); return; }
+    if (voiceSaving) return;
+    const pending = aiVoices.filter(v => !voiceSaved.includes(v.key));
+    if (!pending.length) { toast('Every voice is already on this device.'); return; }
+    const bytes = pending.reduce((sum, v) => sum + voiceBytes(v), 0);
+    const ok = window.confirm('Save ' + pending.length + ' voices (about ' + fmtMb(bytes) + ') on this device? They are then stored here and never downloaded again.');
+    if (!ok) return;
+    voiceSaving = true;
+    voiceSaveStopped = false;
+    setVoiceStatus('Starting…');
+    renderVoices();
+    let done = 0;
+    let failed = 0;
+    for (let i = 0; i < pending.length; i++) {
+      if (voiceSaveStopped) break;
+      const v = pending[i];
+      setVoiceStatus('Saving ' + v.name + ' — ' + (i + 1) + ' of ' + pending.length + '…');
+      try {
+        await lib.download(v.key, p => {
+          if (p && p.total) setVoiceStatus('Saving ' + v.name + ' — ' + (i + 1) + ' of ' + pending.length + ' · ' + Math.round(p.loaded / p.total * 100) + '%');
+        });
+        voiceSaved = voiceSaved.concat([v.key]);
+        done++;
+        renderVoices();
+      } catch (err) {
+        failed++;
+      }
+    }
+    voiceSaving = false;
+    voiceSaveText = '';
+    await loadVoiceSaved();
+    renderVoices();
+    toast(voiceSaveStopped ? 'Stopped — ' + voiceSaved.length + ' saved.' : failed ? 'Saved ' + done + ' voices, ' + failed + ' failed.' : 'All voices saved on this device ✓');
   }
 
   async function loadAiVoices() {
@@ -1856,6 +1950,7 @@ label{color:#b4bac5}
         save();
       }
       renderVoices();
+      loadVoiceSaved();
     } catch (err) {
       boxes.forEach(box => { box.innerHTML = '<p class="voice-note">Could not list the voices — open the hosted link with a network, then reload.</p>'; });
     }
@@ -2130,6 +2225,29 @@ label{color:#b4bac5}
     return truncate(cased.replace(/[.\s]+$/, ''), 92) || 'My idea';
   }
 
+  function editIdeaItem(item) {
+    const ch = state.channel;
+    const script = item.commentary.spoken;
+    item.title = ideaTitle(script[0]);
+    item.hook = script[0];
+    item.commentary.captions = [
+      truncate(item.title, 42).toUpperCase(),
+      truncate(String(script[1] || '').replace(/[.?!]+$/, ''), 48).toUpperCase(),
+      'AI VOICE · ' + String(ch.name || 'CLIPFORGE').toUpperCase(),
+    ];
+    item.tags = uniq(topKeywords([item.ideaText || script[0]], 8).map(t => t.replace(/\s+/g, ''))
+      .concat((STYLES[ch.style] || STYLES.best).tags, ['shorts', 'idea', 'aivoice'])).slice(0, 10);
+    item.description = ideaDescription(item);
+    item.score = 90;
+    item.confidence = 0.9;
+    decideItem(item);
+    item.decision.reasons.unshift('The bot wrote the script, the AI voiceover, the captions, the title, the description and the tags, then rendered the video.');
+    item.edited = true;
+    item.editedAt = nowIso();
+    log('edited', item.id, 'The bot edited “' + truncate(item.title, 45) + '” and made the video.');
+    return item;
+  }
+
   function ideaDescription(item) {
     const lines = [item.hook, '', 'Made with Clipforge from an idea — AI voice and captions over my own title cards, no footage from anyone else.'];
     lines.push('', 'What the video says:');
@@ -2157,7 +2275,7 @@ label{color:#b4bac5}
 
     const kws = topKeywords([idea || written], 6);
     const item = {
-      id: uid(), kind: 'clip', idea: true, original: true, createdAt: nowIso(),
+      id: uid(), kind: 'clip', idea: true, ideaText: idea || written, original: true, createdAt: nowIso(),
       source: { url: '', videoId: '', title: 'Your idea', channel: ch.name, thumbnail: '', views: 0, durationSec: 0 },
       start: 0, end: 0, style: ch.style, format: ch.format, targetLen: ch.length,
       hasTranscript: false, segments: [], score: 88, confidence: 0.85,
@@ -2170,7 +2288,7 @@ label{color:#b4bac5}
       },
       decision: { verdict: 'review', reasons: ['Made from your idea — say OK before it posts.'], at: nowIso() },
     };
-    item.description = ideaDescription(item);
+    editIdeaItem(item);
     state.items.unshift(item);
     save();
     render();
@@ -2194,7 +2312,12 @@ label{color:#b4bac5}
       item.aiClip = { voiceId, bytes: made.blob.size, madeAt: nowIso() };
       save();
       renderIdeaPanel();
-      if (status) status.textContent = 'Your video is ready — ' + made.w + '×' + made.h + ' · ' + (made.blob.size / 1048576).toFixed(1) + ' MB. Save it or publish it. It is also in the Editor.';
+      if (status) {
+        const where = item.status === 'scheduled' && item.scheduledAt
+          ? ' It is on your calendar for ' + fmtDay(item.scheduledAt) + ' ' + fmtClock(item.scheduledAt) + '.'
+          : ' It waits for your OK in the Editor.';
+        status.textContent = 'The bot wrote the script, voiceover, captions, title, description and tags, then made the video — ' + made.w + '×' + made.h + ' · ' + (made.blob.size / 1048576).toFixed(1) + ' MB.' + where;
+      }
       toast('Your idea is a video ✓');
     } catch (err) {
       if (status) status.textContent = 'Could not make the video: ' + (err && err.message ? err.message : String(err));
@@ -4325,6 +4448,8 @@ label{color:#b4bac5}
     if (act === 'voice-pick') { aiPicked = btn.dataset.voice || null; renderVoices(); return; }
     if (act === 'voice-hear') { voiceHear(btn.dataset.voice); return; }
     if (act === 'voice-use') { voiceUse(); return; }
+    if (act === 'voice-save-all') { saveAllVoices(); return; }
+    if (act === 'voice-save-stop') { voiceSaveStopped = true; setVoiceStatus('Stopping after this voice…'); return; }
     if (act === 'quality') {
       if (QUALITY[btn.dataset.quality]) { state.channel.quality = btn.dataset.quality; save(); renderQuality(); }
       return;
