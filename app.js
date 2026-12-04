@@ -145,6 +145,7 @@
         leadMinutes: 30,
         lookup: 'https://solitary-butterfly-7f69.nbarot224459.workers.dev/',
         publish: '',
+        yt: ytDefaults(),
         running: true,
       },
       items: [],
@@ -165,6 +166,7 @@
     ch.leadMinutes = clamp(Number(ch.leadMinutes) || 0, 0, 1440);
     if (!STYLES[ch.style]) ch.style = 'best';
     if (!FORMATS[ch.format]) ch.format = '9:16';
+    ch.yt = Object.assign(ytDefaults(), ch.yt && typeof ch.yt === 'object' ? ch.yt : {});
     if (!['auto', 'review', 'draft'].includes(ch.autonomy)) ch.autonomy = 'auto';
 
     const items = Array.isArray(raw.items) ? raw.items.filter(i => i && i.id && i.source) : [];
@@ -726,7 +728,9 @@
     if (!endpoint) {
       item.status = 'ready';
       item.dispatching = false;
-      log('ready', item.id, `“${truncate(item.title, 50)}” hit its slot with no publisher connected.`);
+      log('ready', item.id, ytConnected()
+        ? `“${truncate(item.title, 50)}” hit its slot — press Publish now and pick the clip file to upload it to YouTube.`
+        : `“${truncate(item.title, 50)}” hit its slot with no publisher connected.`);
       save();
       render();
       return;
@@ -1121,7 +1125,8 @@
       ['Final decision', ch.autonomy === 'auto' ? 'AI autopilot' : ch.autonomy === 'review' ? 'AI proposes, you approve' : 'Drafts only'],
       ['Floors', ch.minScore + ' score · ' + pct(ch.confidenceFloor) + ' confidence'],
       ['Cadence', ch.days.length + '×/week at ' + ch.hours.join(' and ')],
-      ['Publisher', ch.publish ? 'Connected' : 'Not connected'],
+      ['YouTube', ch.yt && ch.yt.accessToken ? (ch.yt.title || 'Connected') : 'Not connected'],
+      ['Publisher endpoint', ch.publish ? 'Set' : 'Not set'],
     ];
     $('#brainSummary').innerHTML = rows.map(r => `<div class="kv"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('');
   }
@@ -1391,6 +1396,310 @@
   }
 
   /* ------------------------------------------------------------------ *
+   *  YouTube channel connection — browser OAuth (PKCE) + CORS upload
+   * ------------------------------------------------------------------ */
+  const YT_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.upload';
+  const YT_MEMO = 'clipforge.oauth';
+
+  function ytDefaults() {
+    return { clientId: '', accessToken: '', refreshToken: '', expiresAt: 0, id: '', title: '', avatar: '', connectedAt: '' };
+  }
+
+  const ytState = () => state.channel.yt || (state.channel.yt = ytDefaults());
+  const ytConnected = () => Boolean(ytState().accessToken);
+
+  function redirectUri() {
+    if (location.protocol === 'file:') return '';
+    const path = location.pathname.replace(/index\.html$/, '');
+    return location.origin + (path || '/');
+  }
+
+  function b64url(bytes) {
+    let raw = '';
+    for (let i = 0; i < bytes.length; i++) raw += String.fromCharCode(bytes[i]);
+    return btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  async function startYtConnect() {
+    const yt = ytState();
+    const field = $('#ytClientId');
+    const clientId = ((field && field.value) || yt.clientId || '').trim();
+    if (!/\.apps\.googleusercontent\.com$/.test(clientId)) {
+      toast('That does not look like an OAuth client ID — it ends in .apps.googleusercontent.com');
+      return;
+    }
+    yt.clientId = clientId;
+    save();
+    if (!window.crypto || !window.crypto.subtle) { toast('This browser cannot do the secure sign-in. Open it in Chrome.'); return; }
+    if (location.protocol === 'file:') { toast('Open the hosted link to connect — a downloaded file has no address for Google to return to.'); return; }
+    try {
+      const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+      const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
+      sessionStorage.setItem(YT_MEMO, JSON.stringify({ verifier, state, at: Date.now() }));
+      const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+      url.searchParams.set('client_id', clientId);
+      url.searchParams.set('redirect_uri', redirectUri());
+      url.searchParams.set('response_type', 'code');
+      url.searchParams.set('scope', YT_SCOPE);
+      url.searchParams.set('code_challenge', b64url(new Uint8Array(digest)));
+      url.searchParams.set('code_challenge_method', 'S256');
+      url.searchParams.set('access_type', 'offline');
+      url.searchParams.set('prompt', 'consent');
+      url.searchParams.set('include_granted_scopes', 'true');
+      url.searchParams.set('state', state);
+      location.assign(url.toString());
+    } catch (err) {
+      toast('Could not start the sign-in: ' + (err && err.message ? err.message : err));
+    }
+  }
+
+  function applyToken(data) {
+    const yt = ytState();
+    yt.accessToken = data.access_token || yt.accessToken;
+    if (data.refresh_token) yt.refreshToken = data.refresh_token;
+    yt.expiresAt = Date.now() + Math.max(30, (Number(data.expires_in) || 3600) - 60) * 1000;
+    save();
+  }
+
+  async function loadYtChannel() {
+    const yt = ytState();
+    const token = await ytToken();
+    if (!token) return false;
+    const res = await fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', {
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error((data.error && data.error.message) || 'YouTube rejected the request (' + res.status + ')');
+    const channel = (data.items || [])[0];
+    if (!channel) throw new Error('This Google account has no YouTube channel.');
+    yt.id = channel.id || '';
+    yt.title = (channel.snippet && channel.snippet.title) || 'Your channel';
+    yt.avatar = (channel.snippet && channel.snippet.thumbnails && (channel.snippet.thumbnails.default || {}).url) || '';
+    yt.connectedAt = yt.connectedAt || nowIso();
+    save();
+    return true;
+  }
+
+  async function finishYtConnect() {
+    const params = new URLSearchParams(location.search);
+    const code = params.get('code');
+    const error = params.get('error');
+    if (!code && !error) return false;
+    let memo = {};
+    try { memo = JSON.parse(sessionStorage.getItem(YT_MEMO) || '{}'); } catch (err) { memo = {}; }
+    try { history.replaceState({}, '', redirectUri() || location.pathname); } catch (err) { /* older browsers */ }
+    if (error) {
+      toast(error === 'access_denied' ? 'Sign-in cancelled.' : 'Google returned: ' + error);
+      return true;
+    }
+    if (!memo.verifier || memo.state !== params.get('state')) {
+      toast('That sign-in link expired. Press Connect again.');
+      return true;
+    }
+    sessionStorage.removeItem(YT_MEMO);
+    toast('Finishing the YouTube connection…');
+    try {
+      const res = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: ytState().clientId,
+          code,
+          code_verifier: memo.verifier,
+          grant_type: 'authorization_code',
+          redirect_uri: redirectUri(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error_description || data.error || 'token exchange failed');
+      applyToken(data);
+      await loadYtChannel();
+      toast('Connected: ' + ytState().title);
+      setView('settings');
+    } catch (err) {
+      toast('Could not connect: ' + (err && err.message ? err.message : err));
+    }
+    render();
+    renderSettings();
+    return true;
+  }
+
+  async function ytToken() {
+    const yt = ytState();
+    if (!yt.accessToken) {
+      toast('Connect your YouTube channel first.');
+      setView('settings');
+      renderSettings();
+      return '';
+    }
+    if (Date.now() < (yt.expiresAt || 0)) return yt.accessToken;
+    if (!yt.refreshToken) { toast('Your YouTube session expired — press Connect YouTube again.'); return ''; }
+    try {
+      const res = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ client_id: yt.clientId, refresh_token: yt.refreshToken, grant_type: 'refresh_token' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error_description || data.error || 'refresh failed');
+      applyToken(data);
+      return ytState().accessToken;
+    } catch (err) {
+      toast('YouTube session expired: ' + (err && err.message ? err.message : err));
+      return '';
+    }
+  }
+
+  function disconnectYt() {
+    const yt = ytState();
+    if (yt.accessToken) {
+      fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(yt.accessToken), { method: 'POST' }).catch(() => {});
+    }
+    state.channel.yt = Object.assign(ytDefaults(), { clientId: yt.clientId });
+    save();
+    render();
+    renderSettings();
+    toast('YouTube disconnected.');
+  }
+
+  function showUpload(title, pct, text) {
+    let box = $('#ytUploadBox');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'ytUploadBox';
+      box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:78px;z-index:190;background:#12151d;border:1px solid #2b3140;border-radius:10px;padding:12px 14px;font:12px/1.5 Arial,sans-serif;color:#e8ecf2;box-shadow:0 10px 30px rgba(0,0,0,.45)';
+      box.innerHTML = '<b id="ytUploadTitle" style="display:block;margin-bottom:8px"></b><div style="height:6px;background:#222836;border-radius:99px;overflow:hidden"><span id="ytUploadBar" style="display:block;height:100%;width:0;background:#c7ff62;transition:width .2s"></span></div><p id="ytUploadText" style="margin:8px 0 0;color:#9aa2ae"></p>';
+      document.body.appendChild(box);
+    }
+    $('#ytUploadTitle').textContent = title;
+    $('#ytUploadBar').style.width = Math.max(0, Math.min(100, pct)) + '%';
+    $('#ytUploadText').textContent = text;
+  }
+
+  function hideUpload() {
+    const box = $('#ytUploadBox');
+    if (box) box.remove();
+  }
+
+  let ytPendingItem = '';
+
+  function askForVideo(item) {
+    ytPendingItem = item.id;
+    const input = $('#videoFile');
+    if (!input) { toast('This browser cannot pick files.'); return; }
+    input.value = '';
+    input.click();
+  }
+
+  async function uploadClip(file, item) {
+    const token = await ytToken();
+    if (!token) return;
+    const soon = item.scheduledAt && new Date(item.scheduledAt).getTime() > Date.now() + 16 * 60000;
+    const meta = {
+      snippet: {
+        title: truncate(item.title, 95) || 'Clipforge clip',
+        description: (item.description || '') + '\n\nClipped with Clipforge AI.',
+        tags: (item.tags || []).slice(0, 15),
+        categoryId: '22',
+      },
+      status: { privacyStatus: soon ? 'private' : 'public', selfDeclaredMadeForKids: false },
+    };
+    if (soon) meta.status.publishAt = new Date(item.scheduledAt).toISOString();
+
+    showUpload(truncate(item.title, 40), 0, 'Asking YouTube for an upload slot…');
+    try {
+      const startRes = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + token,
+          'Content-Type': 'application/json; charset=UTF-8',
+          'X-Upload-Content-Length': String(file.size),
+          'X-Upload-Content-Type': file.type || 'video/mp4',
+        },
+        body: JSON.stringify(meta),
+      });
+      if (!startRes.ok) {
+        const detail = await startRes.text();
+        throw new Error('YouTube refused the upload (' + startRes.status + '): ' + detail.slice(0, 180));
+      }
+      const sessionUrl = startRes.headers.get('location') || startRes.headers.get('Location');
+      if (!sessionUrl) throw new Error('YouTube did not return an upload URL.');
+
+      const uploaded = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('PUT', sessionUrl, true);
+        xhr.setRequestHeader('Content-Type', file.type || 'video/mp4');
+        xhr.upload.onprogress = ev => {
+          if (!ev.lengthComputable) return;
+          const pct = (ev.loaded / ev.total) * 100;
+          showUpload(truncate(item.title, 40), pct, Math.round(ev.loaded / 1048576) + ' of ' + Math.round(ev.total / 1048576) + ' MB · keep this screen open');
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try { resolve(JSON.parse(xhr.responseText)); } catch (err) { reject(new Error('YouTube sent an unexpected reply.')); }
+          } else {
+            reject(new Error('Upload failed (' + xhr.status + '): ' + String(xhr.responseText).slice(0, 180)));
+          }
+        };
+        xhr.onerror = () => reject(new Error('The browser blocked the upload. Open the hosted link (https://nbarot224459-lab.github.io/Clipforge-ai/) rather than the downloaded file.'));
+        xhr.send(file);
+      });
+
+      item.status = 'published';
+      item.publishedAt = nowIso();
+      item.publishRef = uploaded && uploaded.id ? 'https://youtu.be/' + uploaded.id : '';
+      item.lastError = '';
+      item.attempts = 0;
+      log('published', item.id, `“${truncate(item.title, 50)}” uploaded to YouTube${soon ? ' (publishing ' + fmtDay(item.scheduledAt) + ')' : ' as public'}.`);
+      save();
+      showUpload(truncate(item.title, 40), 100, 'Uploaded ✓ ' + (item.publishRef || 'processing'));
+      setTimeout(hideUpload, 7000);
+      toast('Uploaded to YouTube ✓');
+      render();
+    } catch (err) {
+      hideUpload();
+      item.lastError = err && err.message ? err.message : String(err);
+      log('failed', item.id, 'YouTube upload failed: ' + item.lastError);
+      save();
+      toast(item.lastError);
+      render();
+    }
+  }
+
+  function renderYouTube() {
+    const box = $('#ytBody');
+    if (!box) return;
+    const yt = ytState();
+    if (yt.accessToken) {
+      box.innerHTML = `<div class="yt-conn">
+          ${yt.avatar ? `<img src="${esc(yt.avatar)}" alt="">` : '<span class="yt-dot"></span>'}
+          <div><b>${esc(yt.title || 'YouTube channel')}</b><span class="muted">${yt.connectedAt ? 'connected ' + esc(fmtDay(yt.connectedAt)) : 'connected'}</span></div>
+        </div>
+        <p class="note">Clipforge can see this channel and upload to it. Press <b>Publish now</b> on any clip (or let a slot come due), pick the video file, and it uploads straight from this browser to YouTube. The file never passes through anyone else's server.</p>
+        <div class="actions">
+          <button type="button" data-act="yt-refresh">CHECK CONNECTION</button>
+          <button type="button" class="danger" data-act="yt-disconnect">DISCONNECT</button>
+        </div>`;
+      return;
+    }
+    const uri = redirectUri();
+    box.innerHTML = `<p class="sub">${yt.clientId ? 'One tap authorises this browser to upload to your own channel. Nothing goes anywhere except YouTube.' : 'This takes about three minutes, once. A browser can only upload to your channel with its own Google OAuth client — that is the part that replaces a server.'}</p>
+      ${yt.clientId ? '' : `<ol class="yt-steps">
+        <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> and create a project — any name.</li>
+        <li>Enable <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li>
+        <li>OAuth consent screen → External → add your own Gmail under <b>Test users</b>.</li>
+        <li>Credentials → Create credentials → OAuth client ID → <b>Web application</b>.</li>
+        <li>Add this exact redirect URI, then press Connect:<br><code>${esc(uri || 'open the hosted link to get one')}</code>${uri ? ' <button type="button" class="ghost small" data-act="yt-copy-uri">COPY</button>' : ''}</li>
+        <li>Paste the client ID below.</li>
+      </ol>`}
+      <label for="ytClientId">OAuth client ID</label>
+      <input id="ytClientId" value="${esc(yt.clientId || '')}" placeholder="1234567890-abc123.apps.googleusercontent.com" autocomplete="off" spellcheck="false">
+      <div class="actions"><button type="button" class="primary" data-act="yt-connect">${yt.clientId ? 'CONNECT YOUTUBE CHANNEL' : 'SAVE AND CONNECT'}</button></div>
+      ${uri ? '' : '<p class="note">A downloaded file has no web address, so Google cannot send you back. Open the hosted link to connect.</p>'}`;
+  }
+
+  /* ------------------------------------------------------------------ *
    *  Settings view
    * ------------------------------------------------------------------ */
   function renderSettings() {
@@ -1410,6 +1719,7 @@
     $('#setLead').value = ch.leadMinutes;
     $('#setLookup').value = ch.lookup;
     $('#setPublish').value = ch.publish;
+    renderYouTube();
     renderDayChips();
     renderLockControls();
   }
@@ -1717,6 +2027,20 @@
     if (act === 'plan-idea') { planIdea(); return; }
     if (act === 'goto') { setView(btn.dataset.viewTarget); return; }
     if (act === 'save-settings') { readSettings(); return; }
+    if (act === 'yt-connect') { startYtConnect(); return; }
+    if (act === 'yt-disconnect') { if (window.confirm('Disconnect YouTube? Clips stay here; nothing is deleted on YouTube.')) disconnectYt(); return; }
+    if (act === 'yt-refresh') {
+      toast('Checking the channel…');
+      loadYtChannel().then(() => { renderSettings(); toast('Still connected: ' + ytState().title); }).catch(err => toast(err.message));
+      return;
+    }
+    if (act === 'yt-copy-uri') {
+      const uri = redirectUri();
+      const done = () => toast('Redirect URI copied.');
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(uri).then(done).catch(() => toast(uri));
+      else toast(uri);
+      return;
+    }
     if (act === 'save-connections') {
       state.channel.lookup = $('#setLookup').value.trim();
       state.channel.publish = $('#setPublish').value.trim();
@@ -1760,6 +2084,7 @@
     if (act === 'approve') { approveItem(item); return; }
     if (act === 'hold') { holdItem(item); render(); toast('Held.'); return; }
     if (act === 'reject') { rejectItem(item); render(); toast('Rejected.'); return; }
+    if ((act === 'publish-now' || act === 'retry-publish') && ytConnected()) { askForVideo(item); return; }
     if (act === 'publish-now') { publishNow(item); return; }
     if (act === 'reschedule') { rescheduleItem(item); return; }
     if (act === 'retry-publish') { retryPublish(item); return; }
@@ -1769,6 +2094,14 @@
     if (e.target.id === 'editorPick') {
       editorId = e.target.value;
       renderEditor();
+      return;
+    }
+    if (e.target.id === 'videoFile') {
+      const file = e.target.files && e.target.files[0];
+      const item = byId(ytPendingItem);
+      ytPendingItem = '';
+      e.target.value = '';
+      if (file && item) uploadClip(file, item);
       return;
     }
     if (e.target.id === 'importFile') {
@@ -1811,6 +2144,7 @@
     if (!storageOk) storageBlocked();
     render();
     if (!tickTimer) tickTimer = setInterval(tick, 1000);
+    finishYtConnect();
   }
 
   $('#lockUnlock').addEventListener('click', unlockWithPin);
