@@ -221,6 +221,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
 .yt-conn{display:flex;align-items:center;gap:12px;margin-bottom:14px}
 .yt-conn img{width:46px;height:46px;border-radius:50%;object-fit:cover;border:1px solid #2b3140}
 .yt-conn b{display:block;font-size:15px}
+.yt-memory{border-color:#3c4450;background:rgba(199,255,98,.04)}
 .yt-conn .muted{font-size:12px;color:#9aa2ae}
 .yt-dot{width:46px;height:46px;border-radius:50%;background:#1b2130;border:1px solid #2b3140}
 .yt-steps{margin:0 0 16px;padding-left:18px;color:#9aa2ae;font-size:13px;line-height:1.75}
@@ -1933,7 +1934,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
   let ytPickOpen = false;
 
   function ytDefaults() {
-    return { clientId: '', accessToken: '', refreshToken: '', expiresAt: 0, id: '', title: '', avatar: '', connectedAt: '', lastError: null };
+    return { clientId: '', accessToken: '', refreshToken: '', expiresAt: 0, id: '', title: '', avatar: '', connectedAt: '', lastOkAt: '', lastError: null };
   }
 
   // Google's OAuth failures, rewritten as what the person can actually do.
@@ -2199,6 +2200,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     yt.accessToken = data.access_token || yt.accessToken;
     if (data.refresh_token) yt.refreshToken = data.refresh_token;
     yt.expiresAt = Date.now() + Math.max(30, (Number(data.expires_in) || 3600) - 60) * 1000;
+    yt.lastOkAt = nowIso();
     save();
   }
 
@@ -2221,8 +2223,46 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     yt.title = (channel.snippet && channel.snippet.title) || 'Your channel';
     yt.avatar = (channel.snippet && channel.snippet.thumbnails && (channel.snippet.thumbnails.default || {}).url) || '';
     yt.connectedAt = yt.connectedAt || nowIso();
+    yt.lastOkAt = nowIso();
     save();
     return true;
+  }
+
+  async function ytRenewInBackground() {
+    const yt = ytState();
+    if (new URLSearchParams(location.search).get('code')) return;
+    if (yt.accessToken && Date.now() >= (yt.expiresAt || 0) && !yt.refreshToken) {
+      yt.accessToken = '';
+      yt.lastError = { kind: 'expired', raw: 'No long-lived permission is stored on this device.', stage: 'auth', at: nowIso() };
+      save();
+      renderSettings();
+      return;
+    }
+    if (!yt.refreshToken || !yt.clientId) return;
+    if (Date.now() < (yt.expiresAt || 0)) return;
+    try {
+      const res = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ client_id: yt.clientId, refresh_token: yt.refreshToken, grant_type: 'refresh_token' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error_description || data.error || 'refresh failed');
+      applyToken(data);
+      render();
+      renderSettings();
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      const kind = ytFixFor(msg, '');
+      if (kind === 'expired' || kind === 'client') {
+        yt.accessToken = '';
+        yt.refreshToken = '';
+        yt.lastError = { kind, raw: String(msg).replace(/\s+/g, ' ').trim().slice(0, 300), stage: 'auth', at: nowIso() };
+        log('failed', '', 'YouTube sign-in could not be renewed (' + kind + '): ' + msg);
+        save();
+        renderSettings();
+      }
+    }
   }
 
   async function finishYtConnect() {
@@ -2551,12 +2591,14 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     const box = $('#ytBody');
     if (!box) return;
     const yt = ytState();
-    const errHtml = yt.lastError ? ytErrorCard(yt.lastError) : '';
+    const savedChannel = Boolean(yt.id || yt.title);
+    const errHtml = yt.lastError && !(savedChannel && yt.lastError.kind === 'expired') ? ytErrorCard(yt.lastError) : '';
     if (yt.accessToken) {
       box.innerHTML = errHtml + `<div class="yt-conn">
           ${yt.avatar ? `<img src="${esc(yt.avatar)}" alt="">` : '<span class="yt-dot"></span>'}
           <div><b>${esc(yt.title || 'YouTube channel')}</b><span class="muted">${yt.connectedAt ? 'connected ' + esc(fmtDay(yt.connectedAt)) : 'connected'}</span></div>
         </div>
+        <p class="note">This browser is remembered as connected${yt.lastOkAt ? ' (checked ' + esc(fmtDay(yt.lastOkAt)) + ')' : ''} and renews the permission silently next time — no Google screen. If Google ends it, the channel stays saved here and reconnecting is one tap.</p>
         <p class="note">Clipforge can see this channel and upload to it. Press <b>Publish now</b> on any clip (or let a slot come due), pick the video file, and it uploads straight from this browser to YouTube. The file never passes through anyone else's server.</p>
         <div class="actions">
           <button type="button" data-act="yt-refresh">CHECK CONNECTION</button>
@@ -2565,7 +2607,16 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
       return;
     }
     const uri = redirectUri();
-    box.innerHTML = errHtml + `<p class="sub">${yt.clientId ? 'One tap authorises this browser to upload to your own channel. Nothing goes anywhere except YouTube.' : 'This takes about three minutes, once. A browser can only upload to your channel with its own Google OAuth client — that is the part that replaces a server.'}</p>
+    const saved = savedChannel;
+    const memory = saved
+      ? `<div class="yt-conn yt-memory">
+          ${yt.avatar ? `<img src="${esc(yt.avatar)}" alt="">` : '<span class="yt-dot"></span>'}
+          <div><b>${esc(yt.title || 'Saved channel')}</b><span class="muted">${yt.lastOkAt || yt.connectedAt ? 'saved ' + esc(fmtDay(yt.lastOkAt || yt.connectedAt)) : 'saved on this device'}</span></div>
+        </div>
+        <p class="note">This channel stays saved in this browser — reconnecting is one tap and nothing needs pasting. Google ended the permission${yt.lastError && YT_FIX[yt.lastError.kind] ? ' (' + esc(YT_FIX[yt.lastError.kind].label) + ')' : ''}${yt.lastError && yt.lastError.kind === 'expired' ? '; a Testing app does that after 7 days' : ''}.</p>
+        <div class="actions"><button type="button" class="ghost small" data-act="yt-forget">FORGET THIS CHANNEL</button></div>`
+      : '';
+    box.innerHTML = errHtml + memory + `<p class="sub">${yt.clientId ? 'One tap authorises this browser to upload to your own channel. Nothing goes anywhere except YouTube.' : 'This takes about three minutes, once. A browser can only upload to your channel with its own Google OAuth client — that is the part that replaces a server.'}</p>
       ${yt.clientId ? '' : `<ol class="yt-steps">
         <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> and create a project — any name.</li>
         <li>Enable <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li>
@@ -2578,7 +2629,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
       <input id="ytClientId" value="${esc(yt.clientId || '')}" placeholder="1234567890-abc123.apps.googleusercontent.com" autocomplete="off" spellcheck="false">
       ${ytProjectNumber() ? `<p class="note">This client ID belongs to Google Cloud project <b>${esc(ytProjectNumber())}</b> — the Google links in the fixes open that exact project.</p>` : ''}
       <p class="note">Google showing <b>“Access blocked … has not completed the Google verification process”</b>? That means the account you signed in with is not on the test-user list of this client ID’s project. <button type="button" class="ghost small" data-act="yt-fix" data-fix="testing">SHOW THE FIX</button></p>
-      <div class="actions"><button type="button" class="primary" data-act="yt-connect">${yt.clientId ? 'CONNECT YOUTUBE CHANNEL' : 'SAVE AND CONNECT'}</button></div>
+      <div class="actions"><button type="button" class="primary" data-act="yt-connect">${saved ? 'RECONNECT YOUTUBE CHANNEL' : yt.clientId ? 'CONNECT YOUTUBE CHANNEL' : 'SAVE AND CONNECT'}</button></div>
       ${uri ? '' : '<p class="note">A downloaded file has no web address, so Google cannot send you back. Open the hosted link to connect.</p>'}
       ${ytTroubleHtml()}`;
   }
@@ -2928,6 +2979,16 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     if (act === 'save-settings') { readSettings(); return; }
     if (act === 'yt-connect') { startYtConnect(); return; }
     if (act === 'yt-disconnect') { if (window.confirm('Disconnect YouTube? Clips stay here; nothing is deleted on YouTube.')) disconnectYt(); return; }
+    if (act === 'yt-forget') {
+      if (!window.confirm('Forget the saved YouTube channel and the OAuth client ID on this device? You will have to paste the client ID again to reconnect.')) return;
+      state.channel.yt = ytDefaults();
+      ytPickOpen = false;
+      save();
+      render();
+      renderSettings();
+      toast('Saved channel forgotten.');
+      return;
+    }
     if (act === 'yt-refresh') {
       toast('Checking the channel…');
       loadYtChannel().then(() => { renderSettings(); toast('Still connected: ' + ytState().title); }).catch(err => {
@@ -3085,6 +3146,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     render();
     if (!tickTimer) tickTimer = setInterval(tick, 1000);
     finishYtConnect();
+    ytRenewInBackground();
   }
 
   $('#lockUnlock').addEventListener('click', unlockWithPin);
