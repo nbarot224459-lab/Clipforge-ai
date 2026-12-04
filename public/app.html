@@ -226,6 +226,31 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
 .yt-steps code{display:inline-block;margin:5px 0;padding:3px 7px;background:#0d1017;border:1px solid #2b3140;border-radius:6px;font-size:11.5px;color:#e8ecf2;word-break:break-all}
 .yt-steps b{color:#e8ecf2}
 
+/* YouTube error guidance */
+.yt-error{margin:0 0 16px;padding:14px;border:1px solid #5d2b33;border-left:3px solid #ff9aa6;border-radius:9px;background:#1a1216}
+.yt-error-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:4px}
+.yt-error-head b{color:#ffd5da;font-size:14px;line-height:1.35}
+.yt-error-head .ghost.small{width:auto;margin:0;flex:0 0 auto}
+.yt-error p{margin:8px 0 0;color:#c8b8bc;font-size:12.5px;line-height:1.65}
+.yt-error .yt-steps{color:#c8b8bc;margin:10px 0 0}
+.yt-error .yt-steps a{color:#ffc2c9}
+.yt-error .yt-steps b{color:#ffe9ec}
+.yt-error .yt-steps code{background:#0d1017;border-color:#4a2a31;color:#ffe6ea}
+.yt-error .note{color:#a88f94}
+.yt-error .actions{margin-top:12px}
+.yt-error .actions .primary{width:auto;margin:0;padding:11px 14px}
+.yt-error .actions .ghost.small,.yt-error .actions .chip{width:auto}
+.yt-raw{margin:12px 0 0;border-top:1px solid #3a2228;padding-top:8px}
+.yt-raw summary{cursor:pointer;color:#b08a90;font-size:11px;letter-spacing:.4px}
+.yt-raw code{display:block;margin-top:8px;padding:8px;background:#0d1017;border:1px solid #3a2a2e;border-radius:6px;color:#c8b8bc;font-size:11px;word-break:break-word;white-space:pre-wrap}
+.yt-trouble{margin-top:16px;padding-top:14px;border-top:1px solid #20252d}
+.yt-trouble-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.yt-trouble-head b{font-size:13px}
+.yt-trouble .ghost.small{width:auto;margin:0}
+.yt-trouble .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.yt-trouble input{margin-top:10px}
+.yt-trouble > .ghost.small{margin-top:8px}
+
 </style>
 </head>
 <body>
@@ -1861,9 +1886,217 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
    * ------------------------------------------------------------------ */
   const YT_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.upload';
   const YT_MEMO = 'clipforge.oauth';
+  let ytPickOpen = false;
 
   function ytDefaults() {
-    return { clientId: '', accessToken: '', refreshToken: '', expiresAt: 0, id: '', title: '', avatar: '', connectedAt: '' };
+    return { clientId: '', accessToken: '', refreshToken: '', expiresAt: 0, id: '', title: '', avatar: '', connectedAt: '', lastError: null };
+  }
+
+  // Google's OAuth failures, rewritten as what the person can actually do.
+  // Steps may contain links, <b> and the {uri} token (this app's redirect URI).
+  const YT_FIX = {
+    testing: {
+      label: 'Access blocked — app is still in Testing',
+      title: 'Google is only letting the testers you listed into this app',
+      plain: 'Your Google Cloud project is in Testing, so Google turns away every account that is not on its test-user list. That is the whole error — the account printed on Google’s page just is not on the list yet.',
+      steps: [
+        'Open <a href="https://console.cloud.google.com/apis/credentials/consent" target="_blank" rel="noopener">the OAuth consent screen</a> for the same project as your client ID. Google may call it <b>Google Auth Platform → Audience</b>.',
+        'Find <b>Test users</b> and press <b>+ ADD USERS</b>.',
+        'Type the Google account Google just refused — the address on its error page — and save it. Add every account you might post from.',
+        'Wait a minute, then press <b>CONNECT YOUTUBE CHANNEL</b> here and approve again.',
+      ],
+      note: 'Being the project owner does not put you on the list when you sign in with a second Gmail. A Testing app is capped at 100 testers, and Google ends a Testing sign-in after 7 days — reconnect when that happens.',
+      link: 'https://console.cloud.google.com/apis/credentials/consent',
+    },
+    redirect: {
+      label: 'redirect_uri_mismatch',
+      title: 'Google does not recognise the address it should send you back to',
+      plain: 'Your OAuth client must list this app’s address exactly. Google compares character for character — http against https, a missing trailing slash or a different host all count as a different address.',
+      steps: [
+        'Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a>, click your OAuth client and find <b>Authorised redirect URIs</b>.',
+        'Press <b>ADD URI</b> and paste this exact address:',
+        '{uri}',
+        'Save, wait a minute, then press Connect again. Keep using this same address — if you switch between the GitHub Pages link and the Worker link, add both.',
+      ],
+      note: 'If you opened a downloaded copy of the app, there is no web address for Google to return to — connect from the hosted link.',
+      link: 'https://console.cloud.google.com/apis/credentials',
+    },
+    client: {
+      label: 'invalid_client',
+      title: 'Google does not recognise that OAuth client ID',
+      plain: 'The client ID here does not match a Web OAuth client Google knows: it has a typo, comes from another project, or that client was deleted.',
+      steps: [
+        'Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a> and copy the client ID again. It ends in <b>.apps.googleusercontent.com</b> and its type must be <b>Web application</b>.',
+        'Paste it in the box here (it replaces the old one) and press Connect.',
+        'If that client is gone, create a new one: <b>Create credentials → OAuth client ID → Web application</b>, add the redirect URI shown with the other fixes, then paste the new ID.',
+      ],
+      note: 'A client ID from a different Google Cloud project will never match this consent screen or its test users. Use one project everywhere.',
+      link: 'https://console.cloud.google.com/apis/credentials',
+    },
+    expired: {
+      label: 'Google ended the sign-in',
+      title: 'Your YouTube permission expired — connect again to keep posting',
+      plain: 'Google gives a Testing-mode app a long-lived permission that lasts 7 days, and ends it immediately if you removed Clipforge in your Google Account. Your channel is fine; this browser just has to ask again.',
+      steps: [
+        'Press <b>CONNECT YOUTUBE CHANNEL</b> below and pick the same channel account.',
+        'Approve both YouTube permissions on Google’s screen, then come back here.',
+        'Nothing is lost — clips, schedules and post text stay on this device. Only the permission is renewed.',
+      ],
+      note: 'If it stops every week, that is Google’s Testing-mode limit, not this app. Publishing the Cloud project to “In production” removes it, but Google wants a verification review for the upload permission — reconnecting weekly is simpler for personal use.',
+      link: 'https://myaccount.google.com/permissions',
+    },
+    code: {
+      label: 'The sign-in link was already used',
+      title: 'That sign-in took too long or was used twice',
+      plain: 'Google’s one-time code can only be exchanged once, and only for a few minutes. Reloading or pressing Back on the way back can use it up.',
+      steps: [
+        'Press <b>CONNECT YOUTUBE CHANNEL</b> again — that creates a fresh code.',
+        'Finish on Google’s screen without reloading this page in between.',
+      ],
+      note: '',
+      link: '',
+    },
+    denied: {
+      label: 'Sign-in cancelled',
+      title: 'Google sent you back without permission',
+      plain: 'You closed the Google screen or pressed Cancel, so nothing was connected. No upload happened and nothing changed on your channel.',
+      steps: [
+        'Press <b>CONNECT YOUTUBE CHANNEL</b> again.',
+        'On Google’s screen choose your channel account and press Allow for both YouTube permissions.',
+      ],
+      note: '',
+      link: '',
+    },
+    workspace: {
+      label: 'Blocked by a Google Workspace admin',
+      title: 'Your work Google account is not allowed to use this app',
+      plain: 'A Google Workspace administrator has restricted which apps this account may authorise, so Google stops before Clipforge sees a request.',
+      steps: [
+        'Sign in with a personal Gmail account instead of the work account, or',
+        'Ask your Workspace administrator to allow this OAuth client ID.',
+      ],
+      note: '',
+      link: '',
+    },
+    org: {
+      label: 'This app is limited to one organisation',
+      title: 'This OAuth app only accepts accounts inside one organisation',
+      plain: 'The OAuth client was set up as “Internal”, so only accounts inside that Google Workspace organisation can use it.',
+      steps: [
+        'Sign in with an account inside that organisation, or',
+        'Set the OAuth consent screen to <b>External</b> and add the account as a test user.',
+      ],
+      note: '',
+      link: 'https://console.cloud.google.com/apis/credentials/consent',
+    },
+    scope: {
+      label: 'YouTube permissions are missing',
+      title: 'Google is not offering the YouTube permissions this app needs',
+      plain: 'The YouTube Data API is off for this project, or the consent screen does not list the read and upload permissions, so Google has nothing to approve.',
+      steps: [
+        'Enable <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a> for this project.',
+        'On the OAuth consent screen add the scopes <code>youtube.readonly</code> and <code>youtube.upload</code>.',
+        'Save, wait a minute, then press Connect again.',
+      ],
+      note: '',
+      link: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com',
+    },
+    channel: {
+      label: 'That account has no YouTube channel',
+      title: 'This Google account has no YouTube channel yet',
+      plain: 'Uploading needs a channel, and a Google account only gets one after it creates it on YouTube.',
+      steps: [
+        'Open <a href="https://www.youtube.com" target="_blank" rel="noopener">YouTube</a> with the same account and create a channel (it takes one tap).',
+        'Come back here and press <b>CONNECT YOUTUBE CHANNEL</b> again.',
+      ],
+      note: '',
+      link: 'https://www.youtube.com',
+    },
+    quota: {
+      label: 'YouTube’s daily limit is used up',
+      title: 'YouTube is not taking more uploads today',
+      plain: 'YouTube caps how many videos one channel can send through its API each day. The upload was refused before it started, so nothing half-uploaded.',
+      steps: [
+        'Try again tomorrow — the limit resets at midnight Pacific time.',
+        'Or upload this one from YouTube Studio by hand; everything else stays scheduled here.',
+      ],
+      note: '',
+      link: 'https://studio.youtube.com',
+    },
+    upload: {
+      label: 'YouTube refused the file',
+      title: 'YouTube did not accept that video file',
+      plain: 'YouTube checks the file before it lets it in. A format it does not read, a channel that has not been verified for long videos, or a brand-new channel can be refused.',
+      steps: [
+        'Use a file YouTube already plays — MP4 with H.264 video and AAC audio is the safe choice.',
+        'If the clip is over 15 minutes, verify the channel at <a href="https://www.youtube.com/verify" target="_blank" rel="noopener">youtube.com/verify</a>.',
+        'On a brand-new channel, upload one video by hand on YouTube once, then retry here.',
+        'The log on the Settings page keeps Google’s exact words if you need them.',
+      ],
+      note: '',
+      link: 'https://www.youtube.com/verify',
+    },
+    network: {
+      label: 'The browser stopped the upload',
+      title: 'This browser did not let the file leave',
+      plain: 'Clipforge can only upload from the hosted page. A downloaded copy of the app, or a private window, cannot send the file.',
+      steps: [
+        'Open the hosted link (GitHub Pages or your Worker link) and upload from there.',
+        'Keep this screen open until the progress bar finishes.',
+      ],
+      note: '',
+      link: '',
+    },
+    unknown: {
+      label: 'Google refused the request',
+      title: 'Google refused the request without a clear reason',
+      plain: 'Clipforge could not read a cause from Google’s reply. In practice it is almost always one of three things: the account is not on the test-user list, the redirect URI does not match, or the YouTube API is off.',
+      steps: [
+        'Check the redirect URI for this app:',
+        '{uri}',
+        'Add the Google account you sign in with under <b>Test users</b> on the OAuth consent screen.',
+        'Enable <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a> for the same project.',
+      ],
+      note: 'Google’s own words are under “What Google actually said” below.',
+      link: 'https://console.cloud.google.com/apis/credentials',
+    },
+  };
+
+  function ytFixFor(raw, code, hint) {
+    if (hint && YT_FIX[hint]) return hint;
+    const text = (String(raw || '') + ' ' + String(code || '')).toLowerCase();
+    if (/has not completed the google verification|verification process/.test(text)) return 'testing';
+    if (/redirect_uri_mismatch|redirect uri mismatch/.test(text)) return 'redirect';
+    if (/invalid_grant|expired or revoked|token has been expired|invalid credentials/.test(text)) return 'expired';
+    if (/deleted_client|invalid_client|oauth client was not found/.test(text)) return 'client';
+    if (/unauthorized_client/.test(text)) return 'client';
+    if (/admin_policy_enforced|admin policy|admin_policy/.test(text)) return 'workspace';
+    if (/org_internal/.test(text)) return 'org';
+    if (/invalid_scope|insufficient_scope|not enabled|accessnotconfigured/.test(text)) return 'scope';
+    if (/youtubesignuprequired|no youtube channel/.test(text)) return 'channel';
+    if (/quotaexceeded|quota exceeded/.test(text)) return 'quota';
+    if (/browser blocked the upload|networkerror|failed to fetch/.test(text)) return 'network';
+    if (/refused the upload|upload failed|invalid file|processingfailure|failedprecondition/.test(text)) return 'upload';
+    if (/access_denied|denied the request/.test(text)) return 'denied';
+    return 'unknown';
+  }
+
+  function ytError(kind, raw, stage) {
+    const yt = ytState();
+    yt.lastError = {
+      kind: YT_FIX[kind] ? kind : 'unknown',
+      raw: String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 300),
+      stage: stage || 'auth',
+      at: nowIso(),
+    };
+    save();
+  }
+
+  function clearYtError() {
+    const yt = ytState();
+    if (!yt.lastError) return;
+    yt.lastError = null;
+    save();
   }
 
   const ytState = () => state.channel.yt || (state.channel.yt = ytDefaults());
@@ -1890,6 +2123,8 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
       return;
     }
     yt.clientId = clientId;
+    clearYtError();
+    ytPickOpen = false;
     save();
     if (!window.crypto || !window.crypto.subtle) { toast('This browser cannot do the secure sign-in. Open it in Chrome.'); return; }
     if (location.protocol === 'file:') { toast('Open the hosted link to connect — a downloaded file has no address for Google to return to.'); return; }
@@ -1931,7 +2166,11 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
       headers: { Authorization: 'Bearer ' + token },
     });
     const data = await res.json();
-    if (!res.ok) throw new Error((data.error && data.error.message) || 'YouTube rejected the request (' + res.status + ')');
+    if (!res.ok) {
+      const detail = (data.error && (data.error.message || data.error.status)) || 'HTTP ' + res.status;
+      if (res.status === 401) throw new Error('invalid_grant: Token has been expired or revoked (' + detail + ')');
+      throw new Error(detail);
+    }
     const channel = (data.items || [])[0];
     if (!channel) throw new Error('This Google account has no YouTube channel.');
     yt.id = channel.id || '';
@@ -1946,16 +2185,37 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     const params = new URLSearchParams(location.search);
     const code = params.get('code');
     const error = params.get('error');
-    if (!code && !error) return false;
     let memo = {};
     try { memo = JSON.parse(sessionStorage.getItem(YT_MEMO) || '{}'); } catch (err) { memo = {}; }
+    if (!code && !error) {
+      // Back without an answer: the person pressed Back from Google's error page.
+      if (memo.verifier) {
+        try { sessionStorage.removeItem(YT_MEMO); } catch (err) { /* older browsers */ }
+        ytPickOpen = true;
+        renderSettings();
+        render();
+      }
+      return false;
+    }
     try { history.replaceState({}, '', redirectUri() || location.pathname); } catch (err) { /* older browsers */ }
     if (error) {
-      toast(error === 'access_denied' ? 'Sign-in cancelled.' : 'Google returned: ' + error);
+      const description = params.get('error_description') || params.get('error_uri') || '';
+      const raw = error + (description ? ': ' + description : '');
+      const kind = ytFixFor(raw, error);
+      ytError(kind, raw, 'auth');
+      log('failed', '', 'Google refused the YouTube connection (' + kind + '): ' + raw);
+      toast(YT_FIX[kind].title);
+      setView('settings');
+      render();
+      renderSettings();
       return true;
     }
     if (!memo.verifier || memo.state !== params.get('state')) {
-      toast('That sign-in link expired. Press Connect again.');
+      ytError('code', 'The one-time code did not match this browser (state mismatch).', 'auth');
+      toast(YT_FIX.code.title);
+      setView('settings');
+      render();
+      renderSettings();
       return true;
     }
     sessionStorage.removeItem(YT_MEMO);
@@ -1973,13 +2233,28 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error_description || data.error || 'token exchange failed');
+      if (!res.ok) {
+        const raw = [data.error, data.error_description].filter(Boolean).join(': ') || 'token exchange failed';
+        let kind = ytFixFor(raw, data.error);
+        if (kind === 'expired') kind = 'code';
+        ytError(kind, raw, 'auth');
+        log('failed', '', 'Google token exchange failed (' + kind + '): ' + raw);
+        toast(YT_FIX[kind].title);
+        render();
+        renderSettings();
+        return true;
+      }
+      clearYtError();
       applyToken(data);
       await loadYtChannel();
       toast('Connected: ' + ytState().title);
       setView('settings');
     } catch (err) {
-      toast('Could not connect: ' + (err && err.message ? err.message : err));
+      const msg = err && err.message ? err.message : String(err);
+      const kind = ytFixFor(msg, '');
+      ytError(kind, msg, 'auth');
+      log('failed', '', 'YouTube connect failed (' + kind + '): ' + msg);
+      toast(YT_FIX[kind].title);
     }
     render();
     renderSettings();
@@ -1995,7 +2270,13 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
       return '';
     }
     if (Date.now() < (yt.expiresAt || 0)) return yt.accessToken;
-    if (!yt.refreshToken) { toast('Your YouTube session expired — press Connect YouTube again.'); return ''; }
+    if (!yt.refreshToken) {
+      ytError('expired', 'No long-lived permission is stored on this device.', 'auth');
+      toast(YT_FIX.expired.title);
+      render();
+      renderSettings();
+      return '';
+    }
     try {
       const res = await fetch('https://oauth2.googleapis.com/token', {
         method: 'POST',
@@ -2007,7 +2288,18 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
       applyToken(data);
       return ytState().accessToken;
     } catch (err) {
-      toast('YouTube session expired: ' + (err && err.message ? err.message : err));
+      const msg = err && err.message ? err.message : String(err);
+      const kind = ytFixFor(msg, '');
+      ytError(kind, msg, 'auth');
+      log('failed', '', 'YouTube sign-in could not be renewed (' + kind + '): ' + msg);
+      if (kind === 'expired' || kind === 'client') {
+        ytState().accessToken = '';
+        ytState().refreshToken = '';
+        save();
+      }
+      toast(YT_FIX[kind].title);
+      render();
+      renderSettings();
       return '';
     }
   }
@@ -2018,6 +2310,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
       fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(yt.accessToken), { method: 'POST' }).catch(() => {});
     }
     state.channel.yt = Object.assign(ytDefaults(), { clientId: yt.clientId });
+    ytPickOpen = false;
     save();
     render();
     renderSettings();
@@ -2121,19 +2414,81 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     } catch (err) {
       hideUpload();
       item.lastError = err && err.message ? err.message : String(err);
-      log('failed', item.id, 'YouTube upload failed: ' + item.lastError);
+      const kind = ytFixFor(item.lastError, '');
+      ytError(kind, item.lastError, 'upload');
+      log('failed', item.id, 'YouTube upload failed (' + kind + '): ' + item.lastError);
       save();
-      toast(item.lastError);
+      toast(YT_FIX[kind].title);
       render();
+      renderSettings();
     }
+  }
+
+  function ytStepHtml(step) {
+    return step.replace('{uri}', () => {
+      const uri = redirectUri();
+      return uri
+        ? `<code>${esc(uri)}</code> <button type="button" class="ghost small" data-act="yt-copy-uri">COPY</button>`
+        : '<code>open this app on its hosted link first</code>';
+    });
+  }
+
+  function ytFixText(kind) {
+    const fix = YT_FIX[kind] || YT_FIX.unknown;
+    const steps = fix.steps.map((s, i) => {
+      const plain = s.replace('{uri}', redirectUri() || '(the hosted link)').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+      return (i + 1) + '. ' + plain;
+    }).join('\n');
+    return fix.title + '\n\n' + fix.plain + '\n\n' + steps + (fix.note ? '\n\n' + fix.note : '');
+  }
+
+  function copyYtFix() {
+    const yt = ytState();
+    const text = ytFixText(yt.lastError ? yt.lastError.kind : 'unknown');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => toast('Steps copied.')).catch(() => toast('Could not copy — select the steps instead.'));
+    } else {
+      toast('This browser cannot copy — select the steps instead.');
+    }
+  }
+
+  function ytErrorCard(err) {
+    const kind = err && YT_FIX[err.kind] ? err.kind : 'unknown';
+    const fix = YT_FIX[kind];
+    const raw = err && err.raw ? err.raw : '';
+    const again = !err || err.stage !== 'upload';
+    return `<div class="yt-error" id="ytErrorCard">
+      <div class="yt-error-head"><b>${esc(fix.title)}</b><button type="button" class="ghost small" data-act="yt-error-close">DISMISS</button></div>
+      <p>${esc(fix.plain)}</p>
+      <ol class="yt-steps">${fix.steps.map(s => `<li>${ytStepHtml(s)}</li>`).join('')}</ol>
+      ${fix.note ? `<p class="note">${esc(fix.note)}</p>` : ''}
+      <div class="actions">
+        ${again ? '<button type="button" class="primary" data-act="yt-connect">CONNECT AGAIN</button>' : ''}
+        <button type="button" class="ghost small" data-act="yt-error-copy">COPY THESE STEPS</button>
+        ${fix.link ? `<a class="chip" href="${fix.link}" target="_blank" rel="noopener">OPEN GOOGLE CONSOLE ↗</a>` : ''}
+      </div>
+      ${raw ? `<details class="yt-raw"><summary>What Google actually said</summary><code>${esc(raw)}</code></details>` : ''}
+    </div>`;
+  }
+
+  function ytTroubleHtml() {
+    const keys = ['testing', 'redirect', 'client', 'expired'];
+    return `<div class="yt-trouble">
+      <div class="yt-trouble-head"><b>Google showed you an error page?</b><button type="button" class="ghost small" data-act="yt-trouble">${ytPickOpen ? 'HIDE' : 'FIND THE FIX'}</button></div>
+      ${ytPickOpen ? `<p class="note">If Google blocked you, it never sent you back here — Clipforge never saw the error. Pick the page Google showed and the exact fix appears above, in plain words.</p>
+        <div class="chips">${keys.map(k => `<button type="button" class="ghost small" data-act="yt-fix" data-fix="${k}">${esc(YT_FIX[k].label)}</button>`).join('')}</div>
+        <input id="ytPaste" placeholder="…or paste the words Google showed" autocomplete="off" spellcheck="false">
+        <button type="button" class="ghost small" data-act="yt-explain-paste">EXPLAIN IT</button>` : ''}
+    </div>`;
   }
 
   function renderYouTube() {
     const box = $('#ytBody');
     if (!box) return;
     const yt = ytState();
+    const errHtml = yt.lastError ? ytErrorCard(yt.lastError) : '';
     if (yt.accessToken) {
-      box.innerHTML = `<div class="yt-conn">
+      box.innerHTML = errHtml + `<div class="yt-conn">
           ${yt.avatar ? `<img src="${esc(yt.avatar)}" alt="">` : '<span class="yt-dot"></span>'}
           <div><b>${esc(yt.title || 'YouTube channel')}</b><span class="muted">${yt.connectedAt ? 'connected ' + esc(fmtDay(yt.connectedAt)) : 'connected'}</span></div>
         </div>
@@ -2145,7 +2500,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
       return;
     }
     const uri = redirectUri();
-    box.innerHTML = `<p class="sub">${yt.clientId ? 'One tap authorises this browser to upload to your own channel. Nothing goes anywhere except YouTube.' : 'This takes about three minutes, once. A browser can only upload to your channel with its own Google OAuth client — that is the part that replaces a server.'}</p>
+    box.innerHTML = errHtml + `<p class="sub">${yt.clientId ? 'One tap authorises this browser to upload to your own channel. Nothing goes anywhere except YouTube.' : 'This takes about three minutes, once. A browser can only upload to your channel with its own Google OAuth client — that is the part that replaces a server.'}</p>
       ${yt.clientId ? '' : `<ol class="yt-steps">
         <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> and create a project — any name.</li>
         <li>Enable <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li>
@@ -2156,8 +2511,10 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
       </ol>`}
       <label for="ytClientId">OAuth client ID</label>
       <input id="ytClientId" value="${esc(yt.clientId || '')}" placeholder="1234567890-abc123.apps.googleusercontent.com" autocomplete="off" spellcheck="false">
+      <p class="note">Google showing <b>“Access blocked … has not completed the Google verification process”</b>? That only means the account you signed in with is not on your test-user list. <button type="button" class="ghost small" data-act="yt-fix" data-fix="testing">SHOW THE FIX</button></p>
       <div class="actions"><button type="button" class="primary" data-act="yt-connect">${yt.clientId ? 'CONNECT YOUTUBE CHANNEL' : 'SAVE AND CONNECT'}</button></div>
-      ${uri ? '' : '<p class="note">A downloaded file has no web address, so Google cannot send you back. Open the hosted link to connect.</p>'}`;
+      ${uri ? '' : '<p class="note">A downloaded file has no web address, so Google cannot send you back. Open the hosted link to connect.</p>'}
+      ${ytTroubleHtml()}`;
   }
 
   /* ------------------------------------------------------------------ *
@@ -2492,7 +2849,14 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
     if (act === 'yt-disconnect') { if (window.confirm('Disconnect YouTube? Clips stay here; nothing is deleted on YouTube.')) disconnectYt(); return; }
     if (act === 'yt-refresh') {
       toast('Checking the channel…');
-      loadYtChannel().then(() => { renderSettings(); toast('Still connected: ' + ytState().title); }).catch(err => toast(err.message));
+      loadYtChannel().then(() => { renderSettings(); toast('Still connected: ' + ytState().title); }).catch(err => {
+        const msg = err && err.message ? err.message : String(err);
+        const kind = ytFixFor(msg, '');
+        ytError(kind, msg, 'auth');
+        renderSettings();
+        render();
+        toast(YT_FIX[kind].title);
+      });
       return;
     }
     if (act === 'yt-copy-uri') {
@@ -2500,6 +2864,27 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
       const done = () => toast('Redirect URI copied.');
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(uri).then(done).catch(() => toast(uri));
       else toast(uri);
+      return;
+    }
+    if (act === 'yt-trouble') { ytPickOpen = !ytPickOpen; renderSettings(); return; }
+    if (act === 'yt-error-close') { clearYtError(); renderSettings(); render(); return; }
+    if (act === 'yt-error-copy') { copyYtFix(); return; }
+    if (act === 'yt-fix' || act === 'yt-explain-paste') {
+      let kind = btn.dataset.fix || 'unknown';
+      let raw = '';
+      if (act === 'yt-explain-paste') {
+        const field = $('#ytPaste');
+        raw = ((field && field.value) || '').trim();
+        if (!raw) { toast('Paste what Google said first.'); return; }
+        kind = ytFixFor(raw, '');
+      }
+      ytError(kind, raw.slice(0, 240), 'manual');
+      ytPickOpen = false;
+      renderSettings();
+      render();
+      const card = $('#ytErrorCard');
+      if (card && card.scrollIntoView) card.scrollIntoView({ block: 'center' });
+      toast(YT_FIX[kind].title);
       return;
     }
     if (act === 'save-connections') {
@@ -2585,6 +2970,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
   });
 
   window.addEventListener('hashchange', () => setView((location.hash || '#autopilot').replace('#', '')));
+  window.addEventListener('pageshow', ev => { if (ev.persisted) finishYtConnect(); });
 
   /* ------------------------------------------------------------------ *
    *  Boot
