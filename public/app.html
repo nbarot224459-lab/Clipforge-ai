@@ -305,6 +305,23 @@ label{color:#b4bac5}
 #aiPreview .chip,#ideaPreview .chip{display:inline-flex;align-items:center;padding:10px 13px;font-size:10px;letter-spacing:1px;text-transform:uppercase;text-decoration:none}
 #ideaPanel .hint,#aiPanel .hint{display:block;margin-top:4px;font-size:11px;letter-spacing:.4px;text-transform:none;color:#7c8390;font-weight:400}
 
+/* AI voice chooser */
+.label{display:block;margin:18px 0 6px;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:#8b93a1}
+.label .hint{display:block;margin-top:4px;font-size:11px;letter-spacing:.3px;text-transform:none;color:#7c8390;font-weight:400}
+.voicebox{margin-top:6px;border:1px solid #232832;border-radius:10px;max-height:300px;overflow-y:auto;background:#0b0e13}
+.voice-row{display:flex;align-items:center;gap:8px;border-bottom:1px solid #1b202a;padding:0 8px}
+.voice-row:last-of-type{border-bottom:0}
+.voice-row.sel{background:rgba(199,255,98,0.06)}
+.voice-row.pick{box-shadow:inset 3px 0 0 #c7ff62}
+.voice-pick{flex:1;min-width:0;text-align:left;background:none;border:0;color:#e8ecf2;font:inherit;font-size:12px;padding:11px 4px;cursor:pointer;display:flex;align-items:center;gap:8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.voice-row.sel .voice-pick{color:#c7ff62;font-weight:600}
+.voice-tag{flex:none;font-size:9px;letter-spacing:1px;padding:2px 6px;border-radius:999px;background:rgba(199,255,98,0.12);color:#c7ff62}
+.voice-hear{flex:none;background:rgba(255,255,255,0.05);border:1px solid #2b323d;border-radius:999px;color:#c9d1dc;font-size:9px;letter-spacing:1px;padding:7px 10px;cursor:pointer}
+.voice-hear:hover{border-color:#c7ff62;color:#c7ff62}
+.voice-confirm{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 8px;background:#0e1319;border-top:1px solid #232832;position:sticky;bottom:0}
+.voice-confirm .go[disabled]{opacity:.45;cursor:default}
+.voice-note{font-size:11px;color:#8b93a1;line-height:1.45}
+
 </style>
 </head>
 <body>
@@ -435,8 +452,8 @@ label{color:#b4bac5}
       <textarea id="ideaInput" rows="3" placeholder="Why most people quit at week three — and the one habit that fixes it..."></textarea>
       <label for="ideaScript">What the AI voice says <span class="hint">optional · one sentence per line · leave it empty and the app writes it</span></label>
       <textarea id="ideaScript" rows="4" placeholder="Leave empty and the app writes the script from your idea."></textarea>
-      <label for="ideaVoice">AI voice</label>
-      <select id="ideaVoice"></select>
+      <div class="label">AI voice <span class="hint">hear a few, then use the one you like</span></div>
+      <div class="voicebox" id="ideaVoices"></div>
       <div class="actions">
         <button type="button" class="go" data-act="idea-video">MAKE THE VIDEO →</button>
         <button type="button" data-act="plan-idea">JUST THE PLAN</button>
@@ -461,8 +478,8 @@ label{color:#b4bac5}
       <div class="tag">AI VOICEOVER</div>
       <h2>Let the AI narrate it</h2>
       <p class="sub">The AI reads your take over the clip in a real neural voice — not your voice, and not the creator's. It downloads the voice once (about 60 MB), then works offline and renders the whole clip in this browser.</p>
-      <label for="aiVoice">AI voice</label>
-      <select id="aiVoice"></select>
+      <div class="label">AI voice <span class="hint">hear a few, then use the one you like</span></div>
+      <div class="voicebox" id="aiVoices"></div>
       <div class="actions">
         <button type="button" data-act="ai-hear">HEAR THE AI VOICE</button>
         <button type="button" class="go" data-act="ai-render">MAKE THE AI CLIP →</button>
@@ -1717,6 +1734,10 @@ label{color:#b4bac5}
   let aiLib = null;
   let aiLibTried = false;
   let aiVoices = [];
+  let aiPicked = null;
+  let aiPlaying = null;
+  const aiSamples = new Map();
+  const AI_SAMPLE = 'Hi, this is how I sound. Pick me if you like it.';
   let aiRendering = false;
   let aiPreview = null;
   let ideaMade = null;
@@ -1745,21 +1766,38 @@ label{color:#b4bac5}
     return String(v.name || v.key) + (place ? ' · ' + place : '') + (v.quality ? ' · ' + v.quality : '');
   }
 
-  function fillVoiceSelects() {
-    const current = aiVoiceId();
-    [$('#aiVoice'), $('#ideaVoice')].forEach(select => {
-      if (!select || !aiVoices.length) return;
-      select.innerHTML = aiVoices.map(v => `<option value="${esc(v.key)}" ${v.key === current ? 'selected' : ''}>${esc(aiVoiceLabel(v))}</option>`).join('');
-      select.value = current;
-    });
+  function voiceByKey(key) {
+    return aiVoices.find(v => v.key === key) || null;
+  }
+
+  function voiceBoxes() {
+    return [$('#aiVoices'), $('#ideaVoices')].filter(Boolean);
+  }
+
+  function renderVoices() {
+    const boxes = voiceBoxes();
+    if (!boxes.length) return;
+    const inUse = aiVoiceId();
+    const picked = aiPicked || inUse;
+    const pickedLabel = picked === inUse ? 'THIS VOICE' : (aiVoiceLabel(voiceByKey(picked) || {}) || 'THIS VOICE');
+    const html = aiVoices.map(v => {
+      const label = aiVoiceLabel(v);
+      const playing = aiPlaying === v.key;
+      return `<div class="voice-row${v.key === picked ? ' pick' : ''}${v.key === inUse ? ' sel' : ''}">
+        <button type="button" class="voice-pick" data-act="voice-pick" data-voice="${esc(v.key)}">${esc(label)}${v.key === inUse ? '<span class="voice-tag">IN USE</span>' : ''}</button>
+        <button type="button" class="voice-hear" data-act="voice-hear" data-voice="${esc(v.key)}">${playing ? 'PLAYING…' : 'HEAR'}</button>
+      </div>`;
+    }).join('') + `<div class="voice-confirm"><button type="button" class="go" data-act="voice-use" ${picked === inUse ? 'disabled' : ''}>USE ${esc(pickedLabel)}</button>
+      <span class="voice-note">${picked === inUse ? 'This voice narrates everything — hear another, then use it.' : 'Hear it first, then use it — the Editor and the idea tool switch together.'}</span></div>`;
+    boxes.forEach(box => { box.innerHTML = html; });
   }
 
   async function loadAiVoices() {
-    const selects = [$('#aiVoice'), $('#ideaVoice')].filter(Boolean);
-    if (!selects.length) return;
+    const boxes = voiceBoxes();
+    if (!boxes.length) return;
     const lib = await loadAi();
     if (!lib) {
-      selects.forEach(select => { select.innerHTML = '<option value="">AI voice needs the hosted link and a network once</option>'; });
+      boxes.forEach(box => { box.innerHTML = '<p class="voice-note">The voice list needs the hosted link and a network once.</p>'; });
       return;
     }
     try {
@@ -1773,10 +1811,49 @@ label{color:#b4bac5}
         state.channel.live.voiceId = aiVoices[0].key;
         save();
       }
-      fillVoiceSelects();
+      renderVoices();
     } catch (err) {
-      selects.forEach(select => { select.innerHTML = '<option value="">Could not list the voices</option>'; });
+      boxes.forEach(box => { box.innerHTML = '<p class="voice-note">Could not list the voices — open the hosted link with a network, then reload.</p>'; });
     }
+  }
+
+  async function voiceHear(key) {
+    const voice = key || aiVoiceId();
+    if (aiPlaying === voice) return;
+    const lib = await loadAi();
+    if (!lib) { toast('The AI voice could not load — open the hosted link with a network.'); return; }
+    let url = aiSamples.get(voice);
+    if (!url) {
+      aiPlaying = voice;
+      renderVoices();
+      try {
+        const wav = await lib.predict({ text: AI_SAMPLE, voiceId: voice });
+        url = URL.createObjectURL(wav);
+        aiSamples.set(voice, url);
+      } catch (err) {
+        aiPlaying = null;
+        renderVoices();
+        toast('That voice would not play: ' + (err && err.message ? err.message : String(err)));
+        return;
+      }
+    }
+    const audio = new Audio(url);
+    aiPlaying = voice;
+    renderVoices();
+    const stop = () => { if (aiPlaying === voice) { aiPlaying = null; renderVoices(); } };
+    audio.onended = stop;
+    audio.onerror = stop;
+    audio.play().catch(stop);
+  }
+
+  function voiceUse() {
+    if (!aiPicked || aiPicked === aiVoiceId()) return;
+    const label = aiVoiceLabel(voiceByKey(aiPicked) || {});
+    state.channel.live.voiceId = aiPicked;
+    aiPicked = null;
+    save();
+    renderVoices();
+    toast('Voice set' + (label ? ' — ' + label : '') + '. Every clip will use it.');
   }
 
   async function aiHear() {
@@ -1788,7 +1865,7 @@ label{color:#b4bac5}
     const lib = await loadAi();
     if (!lib) { if (box) box.textContent = 'The AI voice could not load. Open the hosted link with a network, then try again.'; return; }
     try {
-      const wav = await lib.predict({ text, voiceId: aiVoiceId() }, p => {
+      const wav = await lib.predict({ text, voiceId: aiPicked || aiVoiceId() }, p => {
         if (box && p && p.total) box.textContent = 'Downloading the voice model once — ' + Math.round((p.loaded / p.total) * 100) + '%.';
       });
       const url = URL.createObjectURL(wav);
@@ -2120,8 +2197,7 @@ label{color:#b4bac5}
     const show = Boolean(item && item.original && item.commentary);
     panel.hidden = !show;
     if (!show) return;
-    const select = $('#aiVoice');
-    if (select && !aiVoices.length) loadAiVoices();
+    if (voiceBoxes().length && !aiVoices.length) loadAiVoices();
     const status = $('#aiStatus');
     if (status && !aiRendering && (!aiPreview || aiPreview.id !== item.id)) {
       status.classList.add('show');
@@ -4201,6 +4277,9 @@ label{color:#b4bac5}
     if (act === 'ai-publish') { publishAi(id); return; }
     if (act === 'idea-video') { makeIdeaVideo(); return; }
     if (act === 'idea-publish') { publishIdea(id); return; }
+    if (act === 'voice-pick') { aiPicked = btn.dataset.voice || null; renderVoices(); return; }
+    if (act === 'voice-hear') { voiceHear(btn.dataset.voice); return; }
+    if (act === 'voice-use') { voiceUse(); return; }
     if (act === 'live-watch') { watchLive(); return; }
     if (act === 'live-stop') { stopLive(); return; }
     if (act === 'live-cut') { liveCut(false); return; }
@@ -4268,12 +4347,6 @@ label{color:#b4bac5}
         : every ? 'Auto-cut on — every ' + (every / 60) + ' minute' + (every === 60 ? '' : 's') + ', no Google needed.' : 'Only when you press.');
       if (value === 'watch') livePoll();
       renderLive();
-      return;
-    }
-    if (e.target.id === 'aiVoice' || e.target.id === 'ideaVoice') {
-      state.channel.live.voiceId = e.target.value || AI_VOICE;
-      save();
-      fillVoiceSelects();
       return;
     }
     if (e.target.id === 'liveOriginal') {
