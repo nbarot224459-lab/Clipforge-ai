@@ -82,7 +82,7 @@
     <div class="panel" id="livePanel">
       <div class="tag">LIVE STREAM · OPTIONAL</div>
       <h2>Clip a live stream as it happens</h2>
-      <p class="sub">Any creator's live link. Watch it here and press <b>CUT</b> when the moment appears: it trims off your reaction time, so the clip keeps what you actually saw. Auto-cut can do it on a timer. Every cut is credited to the creator and goes to the Editor and Schedule like any other clip.</p>
+      <p class="sub">Any creator's live link. It watches the whole stream for you — live viewers and live chat — and cuts the moment they react, or you press <b>CUT</b> when you see one. Clips are original by default: your voiceover and captions over the moment, credited to the creator, and they go to the Editor and Schedule like any other clip.</p>
 
       <div id="liveIdle">
         <label for="liveUrl">Live stream link</label>
@@ -96,6 +96,8 @@
           <b id="liveClock">0:00</b>
           <span class="muted" id="liveMeta"></span>
         </div>
+        <p class="live-watch" id="liveWatchText">Watching for moments…</p>
+        <p class="live-moment" id="liveMoments" hidden></p>
         <div class="frame live-frame" id="liveFrame" hidden></div>
         <button class="primary live-cut" id="liveCut" type="button" data-act="live-cut">CUT THE LAST 45s →</button>
         <p class="live-hint" id="liveHint" hidden></p>
@@ -109,22 +111,25 @@
           <label for="liveReaction">Your reaction time <b id="liveReactionOut">8s</b></label>
           <input id="liveReaction" type="range" min="0" max="30" step="1" value="8">
           <p class="note">How long it takes you to press after the moment happens. It comes off the end of every cut, so the clip keeps the moment you saw.</p>
+          <label class="check"><input type="checkbox" id="liveOriginal" checked> Make original commentary clips — my voice and captions over the moment, never a re-upload of someone else's stream.</label>
         </div>
         <div>
-          <label for="liveAuto">Auto-cut while it plays</label>
+          <label for="liveAuto">When to cut</label>
           <select id="liveAuto">
-            <option value="0">Off — only when I press</option>
-            <option value="60">Every minute</option>
-            <option value="120">Every 2 minutes</option>
-            <option value="300">Every 5 minutes</option>
-            <option value="600">Every 10 minutes</option>
+            <option value="watch">Watch for moments — cuts when viewers and chat react</option>
+            <option value="0">Only when I press</option>
+            <option value="60">Every minute (no Google needed)</option>
+            <option value="120">Every 2 minutes (no Google needed)</option>
+            <option value="300">Every 5 minutes (no Google needed)</option>
+            <option value="600">Every 10 minutes (no Google needed)</option>
           </select>
+          <p class="note">Watching reads the stream's live viewer count and live chat through YouTube every 10 seconds. It never records the stream.</p>
           <label for="liveOffset">Already live for (minutes)</label>
           <input id="liveOffset" type="number" min="0" max="1440" step="1" placeholder="0">
-          <p class="note">Only needed when the player's clock starts at 0:00 on a stream that has been running longer.</p>
+          <p class="note">Only needed when the clock starts at 0:00 on a stream that has been running longer.</p>
         </div>
       </div>
-      <p class="note">A live stream cannot be recorded while it plays, so Clipforge keeps the exact timestamps and the post — add the file when the recording is ready, or use YouTube's own clip button on the same moment. The player needs the hosted link, not the downloaded file. Only clip streams you may reuse; the creator is credited in every description.</p>
+      <p class="note">It cannot watch the picture itself, so it watches what the audience does — viewer spikes and live chat — and cuts where they react; your own press is always sharper. A stream cannot be recorded while it plays, so each cut keeps the exact timestamps and the post: add your recording when it exists. Original mode writes your voiceover and captions over the moment, credited to the creator — your own take, not a re-upload. Only clip streams you may reuse.</p>
     </div>
 
     <div id="runResults"></div>

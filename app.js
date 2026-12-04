@@ -180,6 +180,14 @@
     ch.live.reactionSec = clamp(Number(ch.live.reactionSec) || 0, 0, 60);
     ch.live.autoEverySec = [0, 60, 120, 300, 600].includes(Number(ch.live.autoEverySec)) ? Number(ch.live.autoEverySec) : 0;
     ch.live.offsetSec = clamp(Number(ch.live.offsetSec) || 0, 0, 86400);
+    ch.live.watch = ch.live.watch !== false;
+    ch.live.original = ch.live.original !== false;
+    ch.live.pollSec = clamp(Number(ch.live.pollSec) || 10, 5, 60);
+    ch.live.samples = Array.isArray(ch.live.samples) ? ch.live.samples.filter(s => s && isFinite(Number(s.v))).slice(-40) : [];
+    ch.live.chatLines = Array.isArray(ch.live.chatLines) ? ch.live.chatLines.filter(Boolean).slice(-12) : [];
+    ch.live.viewers = Math.max(0, Number(ch.live.viewers) || 0);
+    ch.live.peakViewers = Math.max(0, Number(ch.live.peakViewers) || 0);
+    ch.live.moments = Math.max(0, Number(ch.live.moments) || 0);
     if (typeof ch.live.startedAt !== 'string') ch.live.startedAt = '';
     if (!['auto', 'review', 'draft'].includes(ch.autonomy)) ch.autonomy = 'auto';
 
@@ -897,8 +905,180 @@
       try { t = Number(ytPlayer.getCurrentTime()) || 0; } catch (err) { t = 0; }
       if (t > 0) return Math.round(t);
     }
+    if (live.actualStartAt) {
+      const edge = (Date.now() - new Date(live.actualStartAt).getTime()) / 1000;
+      if (edge > 0) return Math.round(edge);
+    }
     const watched = live.startedAt ? (Date.now() - new Date(live.startedAt).getTime()) / 1000 : 0;
     return Math.max(0, Math.round(watched + (Number(live.offsetSec) || 0)));
+  }
+
+  // The pilot never records the stream, so it reads what the audience does — the live
+  // viewer count and the live chat — and cuts when they suddenly react.
+  const CHAT_FUNNY = /(lol|lmao|lmfao|haha|hehe|😂|🤣|funny|joke|meme|bwah)/i;
+  const CHAT_HYPE = /(no way|wtf|omg|oh my god|insane|crazy|unreal|clip this|clip that|chills|goosebumps|wow|🔥|💀|😭)/i;
+  let livePolling = false;
+
+  async function liveToken() {
+    const yt = ytState();
+    if (!yt.accessToken) return '';
+    if (Date.now() < (Number(yt.expiresAt) || 0) - 30000) return yt.accessToken;
+    if (!yt.refreshToken) return '';
+    return ytToken();
+  }
+
+  function liveSpike(samples) {
+    if (!Array.isArray(samples) || samples.length < 4) return null;
+    const latest = Number(samples[samples.length - 1].v) || 0;
+    const older = samples.slice(0, -2).slice(-10).map(s => Number(s.v) || 0).filter(v => v > 0);
+    if (!older.length) return null;
+    const base = older.reduce((a, b) => a + b, 0) / older.length;
+    if (!base || latest < 6) return null;
+    const jump = latest / base;
+    if (latest - base < 8 || jump < 1.3) return null;
+    return {
+      why: `live viewers jumped from about ${Math.round(base)} to ${latest}`,
+      score: clamp(58 + Math.round((jump - 1.3) * 70) + Math.min(10, Math.round((latest - base) / 80)), 55, 96),
+    };
+  }
+
+  async function livePoll() {
+    const live = state.channel.live;
+    if (!live.startedAt || !live.videoId) return;
+    if (livePolling) return;
+    if (Date.now() - (Number(live.lastPollAt) || 0) < Math.max(5, Number(live.pollSec) || 10) * 1000) return;
+    const token = await liveToken();
+    if (!token) {
+      live.lastPollError = 'Connect YouTube in Settings so it can watch the stream’s viewers and live chat.';
+      save();
+      renderLive();
+      return;
+    }
+    live.lastPollAt = Date.now();
+    livePolling = true;
+    try {
+      const res = await fetch('https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics,liveStreamingDetails&id=' + encodeURIComponent(live.videoId), {
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error((data && data.error && data.error.message) || ('YouTube responded ' + res.status));
+      const v = (data.items || [])[0];
+      if (!v) throw new Error('YouTube does not know that stream.');
+      const det = v.liveStreamingDetails || {};
+      const snip = v.snippet || {};
+      live.broadcast = snip.liveBroadcastContent || '';
+      live.title = snip.title || live.title;
+      live.channel = snip.channelTitle || live.channel;
+      if (det.actualStartTime) live.actualStartAt = det.actualStartTime;
+      if (det.activeLiveChatId) live.chatId = det.activeLiveChatId;
+      live.viewers = Number(det.concurrentViewers) || 0;
+      live.peakViewers = Math.max(Number(live.peakViewers) || 0, live.viewers);
+      live.lastPollError = '';
+
+      const samples = (Array.isArray(live.samples) ? live.samples : []).concat([{ at: Date.now(), v: live.viewers }]).slice(-40);
+      live.samples = samples;
+      const spike = liveSpike(samples);
+      save();
+      renderLive();
+      if (live.chatId) await liveChatPoll(token);
+      if (spike) liveMoment(spike);
+    } catch (err) {
+      live.lastPollError = err && err.message ? err.message : String(err);
+      save();
+      renderLive();
+    } finally {
+      livePolling = false;
+    }
+  }
+
+  async function liveChatPoll(token) {
+    const live = state.channel.live;
+    if (!live.chatId) return;
+    if (Date.now() < (Number(live.chatNextAt) || 0)) return;
+    const params = new URLSearchParams({ liveChatId: live.chatId, part: 'snippet,authorDetails', maxResults: '2000' });
+    if (live.chatToken) params.set('pageToken', live.chatToken);
+    let data = null;
+    try {
+      const res = await fetch('https://www.googleapis.com/youtube/v3/liveChat/messages?' + params.toString(), {
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      data = await res.json();
+      if (!res.ok) throw new Error((data && data.error && data.error.message) || ('live chat responded ' + res.status));
+    } catch (err) {
+      live.chatNextAt = Date.now() + 600000;
+      live.chatId = '';
+      log('live', '', 'Live chat is not readable for that stream (' + (err && err.message ? err.message : 'error') + ') — watching viewers only.');
+      return;
+    }
+    live.chatToken = data.nextPageToken || '';
+    live.chatNextAt = Date.now() + Math.max(15000, Number(data.pollingIntervalMillis) || 5000);
+    const lines = (data.items || []).map(m => String((m.snippet || {}).displayMessage || '').trim()).filter(Boolean);
+    live.chatCount = lines.length;
+    if (!lines.length) return;
+    live.chatLines = lines.slice(-8).map(t => truncate(t, 90));
+    const funny = lines.filter(t => CHAT_FUNNY.test(t)).length;
+    const hype = lines.filter(t => CHAT_HYPE.test(t)).length;
+    const need = clamp(Math.round((Number(live.viewers) || 0) * 0.02), 6, 30);
+    if (lines.length >= need && funny + hype >= 2) {
+      liveMoment({
+        why: `${lines.length} chat messages at once, ${funny + hype} reacting${live.chatLines[0] ? ' — “' + truncate(live.chatLines[0], 46) + '”' : ''}`,
+        score: clamp(58 + Math.min(18, Math.round((funny + hype) * 2.5)) + Math.min(12, Math.round((lines.length / need) * 4)), 55, 96),
+      });
+    }
+  }
+
+  function liveMoment(m) {
+    const live = state.channel.live;
+    if (!m) return;
+    if (Date.now() - (Number(live.lastMomentMs) || 0) < 90000) return;
+    live.lastMomentMs = Date.now();
+    live.moments = (Number(live.moments) || 0) + 1;
+    live.lastMoment = m.why + ' · score ' + Math.round(m.score);
+    log('live', '', 'Moment spotted while watching: ' + m.why + '.');
+    liveCut(true, m);
+  }
+
+  function buildCommentary(item, moment) {
+    const live = state.channel.live;
+    const source = item.source;
+    const when = fmtStamp(item.end);
+    const why = moment ? moment.why : 'I called it while watching';
+    const chat = (Array.isArray(live.chatLines) ? live.chatLines : []).filter(Boolean).slice(-3);
+    const spoken = [
+      `This is ${source.channel}'s live stream — I am cutting at ${when}, where the moment happens.`,
+      `Why this bit: ${why}.`,
+      chat.length ? `The chat was saying ${chat.map(t => '“' + t + '”').join(', ')}.` : 'Watch it for yourself — the full stream is linked below.',
+      `My take: that is the part of a live stream worth keeping, and ${source.channel} still owns the moment.`,
+      `Full stream: ${source.url} at ${when}. Go give ${source.channel} the view.`,
+    ];
+    return {
+      spoken,
+      captions: [
+        source.channel + ' WAS LIVE',
+        truncate(String(moment ? moment.why : 'THE MOMENT AT ' + when).toUpperCase(), 62),
+        'MY TAKE · FULL STREAM LINKED',
+      ],
+    };
+  }
+
+  function buildLiveDescription(item, moment) {
+    const source = item.source;
+    const lines = [item.hook, ''];
+    if (item.original) {
+      lines.push(`My own voiceover and on-screen text over a moment from ${source.channel}'s live stream — not a re-upload of their stream.`);
+      lines.push(`Source, credited: “${source.title}” by ${source.channel}.`);
+      lines.push(`The moment: ${fmtStamp(item.start)}–${fmtStamp(item.end)}${moment ? ' — spotted because ' + moment.why : ''}.`);
+      lines.push(`Full stream: ${source.url}${source.url.includes('?') ? '&' : '?'}t=${Math.floor(item.start)}s`);
+      if (item.commentary) {
+        lines.push('', 'What I say over it:');
+        item.commentary.spoken.forEach((line, i) => lines.push(`${i + 1}. ${line}`));
+      }
+    } else {
+      lines.push(`Cut live at ${fmtStamp(item.start)}–${fmtStamp(item.end)} from “${source.title}” by ${source.channel}.`);
+      lines.push(`Full stream: ${source.url}${source.url.includes('?') ? '&' : '?'}t=${Math.floor(item.start)}s`);
+    }
+    lines.push('', item.tags.map(t => '#' + String(t).replace(/[^a-z0-9]/gi, '')).join(' '));
+    return lines.join('\n').trim();
   }
 
   async function watchLive() {
@@ -914,16 +1094,31 @@
     live.lastAutoAt = Date.now();
     live.lastError = '';
     live.offsetSec = Math.max(0, (Number(($('#liveOffset') || {}).value) || 0) * 60);
-    if (!same) { live.title = ''; live.channel = ''; live.thumbnail = ''; }
+    live.samples = [];
+    live.chatToken = '';
+    live.chatNextAt = 0;
+    live.chatLines = [];
+    live.chatId = '';
+    live.viewers = 0;
+    live.peakViewers = 0;
+    live.lastPollError = '';
+    live.lastMoment = '';
+    live.lastMomentMs = 0;
+    live.broadcast = '';
+    if (!same) { live.title = ''; live.channel = ''; live.thumbnail = ''; live.actualStartAt = ''; }
     if (!live.title) live.title = 'Live stream';
     if (!live.thumbnail) live.thumbnail = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
     const reaction = $('#liveReaction');
     if (reaction) live.reactionSec = clamp(Number(reaction.value) || 0, 0, 60);
     const auto = $('#liveAuto');
-    if (auto) live.autoEverySec = Number(auto.value) || 0;
+    if (auto) {
+      live.watch = auto.value === 'watch';
+      live.autoEverySec = live.watch ? 0 : Number(auto.value) || 0;
+    }
     save();
     render();
-    toast('Watching the live stream — cut the moment when it happens.');
+    toast('Watching the stream — it cuts when viewers and chat react.');
+    if (live.watch && ytState().accessToken) livePoll();
     try {
       const meta = await lookupVideo(url).catch(() => lookupOembed(url));
       if (meta && meta.videoId === live.videoId) {
@@ -948,7 +1143,7 @@
     toast('Live pilot stopped.');
   }
 
-  function liveCut(auto) {
+  function liveCut(auto, moment) {
     const live = state.channel.live;
     const ch = state.channel;
     if (!live.startedAt || !live.videoId) return;
@@ -957,11 +1152,13 @@
 
     const clock = liveNowSec();
     const reaction = clamp(Number(live.reactionSec) || 0, 0, 60);
-    const end = Math.max(0, clock - reaction);
+    const lag = auto ? Math.round((Number(live.pollSec) || 10) / 2) + 2 : 0;
+    const end = Math.max(0, clock - reaction - lag);
     const start = Math.max(0, end - ch.length);
     if (end - start < 6) { toast('Wait a few more seconds, then cut.'); return; }
 
     liveCutting = true;
+    const original = live.original !== false;
     const source = {
       url: live.url,
       videoId: live.videoId,
@@ -976,6 +1173,7 @@
       id: uid(),
       kind: 'clip',
       live: true,
+      original,
       createdAt: nowIso(),
       source,
       start: Math.round(start),
@@ -985,8 +1183,8 @@
       targetLen: ch.length,
       hasTranscript: false,
       segments: [],
-      score: 96,
-      confidence: 0.95,
+      score: moment ? Math.round(moment.score) : 96,
+      confidence: moment ? 0.9 : 0.95,
       hook: '',
       title: '',
       description: '',
@@ -998,10 +1196,16 @@
       lastError: '',
     };
     const base = source.title && source.title !== 'Live stream' ? source.title : source.channel + ' live';
-    item.title = truncate(base + ' — the moment at ' + fmtStamp(item.end), 92);
-    item.hook = 'The moment at ' + fmtStamp(item.end) + ', cut live.';
-    item.tags = uniq(buildTags({ segments: [] }, ch.style).concat(['live', 'stream'])).slice(0, 12);
-    item.description = buildDescription(item);
+    if (original) {
+      item.commentary = buildCommentary(item, moment);
+      item.title = truncate(base + ' — my take', 92);
+      item.hook = moment ? 'I clipped this because ' + moment.why + '.' : 'The moment at ' + fmtStamp(item.end) + ', with my take.';
+    } else {
+      item.title = truncate(base + ' — the moment at ' + fmtStamp(item.end), 92);
+      item.hook = 'The moment at ' + fmtStamp(item.end) + ', cut live.';
+    }
+    item.tags = uniq(buildTags({ segments: [] }, ch.style).concat(original ? ['commentary', 'react', 'live'] : ['live', 'stream'])).slice(0, 12);
+    item.description = buildLiveDescription(item, moment);
 
     state.items.unshift(item);
     live.lastCutMs = Date.now();
@@ -1009,11 +1213,14 @@
     live.cuts = (Number(live.cuts) || 0) + 1;
     live.lastError = '';
     decideItem(item);
-    log('live', item.id, `${auto ? 'Auto-cut' : 'Cut'} the live moment at ${fmtStamp(item.end)} from “${truncate(source.title, 44)}”.`);
+    if (moment && item.decision && Array.isArray(item.decision.reasons)) {
+      item.decision.reasons.unshift('Spotted while watching: ' + moment.why + '.');
+    }
+    log('live', item.id, `${auto ? 'Auto-cut' : 'Cut'} the moment at ${fmtStamp(item.end)} from “${truncate(source.title, 40)}”${moment ? ' — spotted: ' + moment.why : ''}.`);
     save();
     liveCutting = false;
     render();
-    toast((auto ? 'Auto-cut' : 'Cut') + ' at ' + fmtStamp(item.end) + ' ✓');
+    toast((auto ? 'Moment cut' : 'Cut') + ' at ' + fmtStamp(item.end) + ' ✓');
   }
 
   function liveTick() {
@@ -1021,6 +1228,7 @@
     if (!live || !live.startedAt) return;
     const clock = $('#liveClock');
     if (clock) clock.textContent = fmtStamp(liveNowSec());
+    if (live.watch && ytState().accessToken) livePoll();
     const every = Number(live.autoEverySec) || 0;
     if (!every) return;
     const anchor = Number(live.lastAutoAt) || new Date(live.startedAt).getTime();
@@ -1047,7 +1255,9 @@
     const out = $('#liveReactionOut');
     if (out) out.textContent = reaction + 's';
     const auto = $('#liveAuto');
-    if (auto && document.activeElement !== auto) auto.value = String(live.autoEverySec || 0);
+    if (auto && document.activeElement !== auto) auto.value = live.watch ? 'watch' : String(live.autoEverySec || 0);
+    const original = $('#liveOriginal');
+    if (original) original.checked = live.original !== false;
     const offset = $('#liveOffset');
     if (offset && document.activeElement !== offset) offset.value = live.offsetSec ? String(Math.round(live.offsetSec / 60)) : '';
 
@@ -1057,6 +1267,21 @@
     if (clock) clock.textContent = fmtStamp(liveNowSec());
     const meta = $('#liveMeta');
     if (meta) meta.textContent = truncate(live.title || 'Live stream', 54) + (live.channel ? ' · ' + live.channel : '');
+
+    const watchText = $('#liveWatchText');
+    if (watchText) {
+      const connected = Boolean(ytState().accessToken);
+      if (!live.watch) watchText.textContent = 'Watching for moments is off — it cuts when you press.';
+      else if (!connected) watchText.textContent = 'Connect YouTube in Settings and it watches the stream’s viewers and live chat for you.';
+      else if (live.lastPollError) watchText.textContent = 'Could not check the stream: ' + live.lastPollError;
+      else if (live.broadcast === 'none') watchText.textContent = 'That stream has ended — the recording still works for cuts.';
+      else watchText.textContent = 'Watching the stream — ' + (live.viewers ? Number(live.viewers).toLocaleString() + ' viewers' : 'viewers hidden') + (live.lastPollAt ? ', checked ' + humanGap(Date.now() - live.lastPollAt) + ' ago' : '') + '.';
+    }
+    const moments = $('#liveMoments');
+    if (moments) {
+      moments.hidden = !live.lastMoment;
+      moments.textContent = live.lastMoment ? 'Last moment: ' + live.lastMoment : '';
+    }
 
     const err = $('#liveErr');
     if (err) {
@@ -1442,6 +1667,8 @@
       ['Posts', ch.days.length + '×/week at ' + ch.hours.join(' and ')],
       ['YouTube', ch.yt && ch.yt.accessToken ? (ch.yt.title || 'Connected') : 'Not connected'],
       ['Live pilot', ch.live && ch.live.startedAt ? 'Watching ' + (ch.live.title || 'a stream') : 'Not watching'],
+      ['Watching for moments', ch.live && ch.live.watch ? (ytState().accessToken ? 'On' : 'Needs YouTube') : 'Off'],
+      ['Live clips', ch.live && ch.live.original !== false ? 'Original commentary' : 'Raw cuts'],
       ['Upload endpoint', ch.publish ? 'Set' : 'Not set'],
     ];
     $('#brainSummary').innerHTML = rows.map(r => `<div class="kv"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('');
@@ -1486,7 +1713,7 @@
     return `<article class="item">
       <div class="thumb">${img}<span class="len">${fmtLen(item.end - item.start)}</span></div>
       <div>
-        <div class="item-top">${statusChip(item.status)}<span class="muted">${when}</span>${item.live ? '<span class="chip live-chip">LIVE CUT</span>' : ''}${item.kind === 'script' ? '<span class="chip solid">SCRIPT</span>' : ''}</div>
+        <div class="item-top">${statusChip(item.status)}<span class="muted">${when}</span>${item.live ? '<span class="chip live-chip">LIVE CUT</span>' : ''}${item.original ? '<span class="chip solid">MY TAKE</span>' : ''}${item.kind === 'script' ? '<span class="chip solid">SCRIPT</span>' : ''}</div>
         <h3>${esc(item.title)}</h3>
         <p class="muted">${esc(truncate(item.hook, 120))}</p>
         <div class="score"><span style="width:${Math.round(item.score)}%"></span></div>
@@ -1554,6 +1781,7 @@
         </div>
         ${segs ? `<details><summary>Transcript used (${item.segments.length} lines)</summary>${segs}</details>` : ''}
         ${item.kind === 'script' ? `<details open><summary>Script beats</summary>${(item.beats || []).map(b => `<p class="seg">${esc(b)}</p>`).join('')}</details>` : ''}
+        ${item.commentary ? `<details open><summary>Record this over the moment (${item.commentary.spoken.length} lines)</summary>${item.commentary.spoken.map((l, i) => `<p class="seg"><b>${i + 1}</b>${esc(l)}</p>`).join('')}<p class="muted" style="margin-top:10px">On-screen text: ${item.commentary.captions.map(c => esc(c)).join(' · ')}</p><p class="note">Record your own voice or facecam over this moment and upload that recording — your take, with the source credited.</p></details>` : ''}
       </div>
       <div>
         <label for="edHook">Hook (first line viewers read)</label>
@@ -1680,7 +1908,7 @@
     const when = item.scheduledAt ? `${esc(fmtDay(item.scheduledAt))}<br><span>${esc(fmtClock(item.scheduledAt))}${item.status === 'scheduled' ? ` · <span class="cd" data-until="${esc(item.scheduledAt)}"></span>` : ''}</span>` : '—';
     const meta = item.kind === 'script'
       ? 'Script plan · needs a render'
-      : `${esc(item.source.channel)} · ${esc(fmtStamp(item.start))}–${esc(fmtStamp(item.end))}${item.live ? ' · live' : ''}`;
+      : `${esc(item.source.channel)} · ${esc(fmtStamp(item.start))}–${esc(fmtStamp(item.end))}${item.live ? ' · live' : ''}${item.original ? ' · my take' : ''}`;
     const actions = waiting
       ? `<button type="button" class="go" data-act="approve" data-id="${item.id}">APPROVE</button><button type="button" data-act="open-editor" data-id="${item.id}">EDIT</button>`
       : item.status === 'scheduled'
@@ -1758,6 +1986,24 @@
       lastCutAt: '',
       cuts: 0,
       lastError: '',
+      watch: true,
+      original: true,
+      pollSec: 10,
+      lastPollAt: 0,
+      samples: [],
+      broadcast: '',
+      viewers: 0,
+      peakViewers: 0,
+      actualStartAt: '',
+      chatId: '',
+      chatToken: '',
+      chatNextAt: 0,
+      chatCount: 0,
+      chatLines: [],
+      lastMomentMs: 0,
+      moments: 0,
+      lastMoment: '',
+      lastPollError: '',
     };
   }
 
@@ -2945,11 +3191,24 @@
       return;
     }
     if (e.target.id === 'liveAuto') {
-      const every = Number(e.target.value) || 0;
+      const value = e.target.value;
+      const every = value === 'watch' ? 0 : Number(value) || 0;
+      state.channel.live.watch = value === 'watch';
       state.channel.live.autoEverySec = every;
       state.channel.live.lastAutoAt = Date.now();
+      state.channel.live.lastPollAt = 0;
       save();
-      toast(every ? 'Auto-cut on — cuts every ' + (every / 60) + ' minute' + (every === 60 ? '' : 's') + ' while the stream plays.' : 'Auto-cut off — you press when the moment happens.');
+      toast(value === 'watch'
+        ? 'Watching the stream — it cuts when viewers and chat react.'
+        : every ? 'Auto-cut on — every ' + (every / 60) + ' minute' + (every === 60 ? '' : 's') + ', no Google needed.' : 'Only when you press.');
+      if (value === 'watch') livePoll();
+      renderLive();
+      return;
+    }
+    if (e.target.id === 'liveOriginal') {
+      state.channel.live.original = e.target.checked;
+      save();
+      toast(e.target.checked ? 'Original clips: your voice and captions over the moment.' : 'Raw cuts — only for your own stream or with the creator’s permission.');
       return;
     }
     if (e.target.id === 'liveReaction') {
