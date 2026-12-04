@@ -6,6 +6,13 @@ the final call.
 
 Your channel lives in your browser, encrypted with your PIN. The host stores nothing about it.
 
+## Links
+
+| Where | URL | Opens for |
+| --- | --- | --- |
+| Android / any phone | **https://nbarot224459-lab.github.io/Clipforge-ai/** | anyone with the link, PIN locks the data |
+| Private (sign-in) | **https://clipforge-ai-p6rdaw.freebuff.site** | only your Freebuff account |
+
 ## Private link
 
 **https://clipforge-ai-p6rdaw.freebuff.site**
