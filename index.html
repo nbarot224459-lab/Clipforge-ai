@@ -82,7 +82,7 @@
     <div class="panel" id="livePanel">
       <div class="tag">LIVE STREAM · OPTIONAL</div>
       <h2>Clip a live stream as it happens</h2>
-      <p class="sub">Any creator's live link. It watches the whole stream for you — live viewers and live chat — and cuts the moment they react, or you press <b>CUT</b> when you see one. Clips are original by default: your voiceover and captions over the moment, credited to the creator, and they go to the Editor and Schedule like any other clip.</p>
+      <p class="sub">Any creator's live link. It watches the whole stream for you — live viewers and live chat — and cuts the moment they react, or you press <b>CUT</b> when you see one. Clips are original by default: an AI voiceover and captions over the moment, credited to the creator, and they go to the Editor and Schedule like any other clip.</p>
 
       <div id="liveIdle">
         <label for="liveUrl">Live stream link</label>
@@ -111,7 +111,7 @@
           <label for="liveReaction">Your reaction time <b id="liveReactionOut">8s</b></label>
           <input id="liveReaction" type="range" min="0" max="30" step="1" value="8">
           <p class="note">How long it takes you to press after the moment happens. It comes off the end of every cut, so the clip keeps the moment you saw.</p>
-          <label class="check"><input type="checkbox" id="liveOriginal" checked> Make original commentary clips — my voice and captions over the moment, never a re-upload of someone else's stream.</label>
+          <label class="check"><input type="checkbox" id="liveOriginal" checked> Make original commentary clips — an AI voice and captions over the moment, never a re-upload of someone else's stream.</label>
         </div>
         <div>
           <label for="liveAuto">When to cut</label>
@@ -129,7 +129,7 @@
           <p class="note">Only needed when the clock starts at 0:00 on a stream that has been running longer.</p>
         </div>
       </div>
-      <p class="note">It cannot watch the picture itself, so it watches what the audience does — viewer spikes and live chat — and cuts where they react; your own press is always sharper. A stream cannot be recorded while it plays, so each cut keeps the exact timestamps and the post: add your recording when it exists. Original mode writes your voiceover and captions over the moment, credited to the creator — your own take, not a re-upload. Only clip streams you may reuse.</p>
+      <p class="note">It cannot watch the picture itself, so it watches what the audience does — viewer spikes and live chat — and cuts where they react; your own press is always sharper. A stream cannot be recorded while it plays, so each cut keeps the exact timestamps and the post: add your recording when it exists. Original mode writes an AI voiceover script and captions over the moment, credited to the creator — your own take, not a re-upload. Only clip streams you may reuse.</p>
     </div>
 
     <div id="runResults"></div>
@@ -152,6 +152,21 @@
       <label for="editorPick">Which clip</label>
       <select id="editorPick"></select>
       <div id="editorBody"></div>
+    </div>
+
+    <div class="panel" id="aiPanel" hidden>
+      <div class="tag">AI VOICEOVER</div>
+      <h2>Let the AI narrate it</h2>
+      <p class="sub">The AI reads your take over the clip in a real neural voice — not your voice, and not the creator's. It downloads the voice once (about 60 MB), then works offline and renders the whole clip in this browser.</p>
+      <label for="aiVoice">AI voice</label>
+      <select id="aiVoice"></select>
+      <div class="actions">
+        <button type="button" data-act="ai-hear">HEAR THE AI VOICE</button>
+        <button type="button" class="go" data-act="ai-render">MAKE THE AI CLIP →</button>
+      </div>
+      <div class="result" id="aiStatus"></div>
+      <div id="aiPreview"></div>
+      <p class="note">The rendered clip is a real video in your chosen format: the AI voice, the on-screen captions, the source credit and the moment's timestamps — your own work referencing the stream, not a copy of it. Publishing uploads that file straight to your channel.</p>
     </div>
   </section>
 

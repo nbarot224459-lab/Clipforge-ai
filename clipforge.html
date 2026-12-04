@@ -296,6 +296,11 @@ label{color:#b4bac5}
 .live-watch{margin:10px 0 0;color:#9aa2ae;font-size:12px;line-height:1.55}
 .live-moment{margin:4px 0 0;color:#ffd37a;font-size:12px;line-height:1.55}
 
+/* AI voiceover */
+#aiPreview video{display:block;width:100%;max-width:340px;margin-top:16px;border-radius:10px;border:1px solid #262b35;background:#05070a}
+#aiPreview .actions{margin-top:12px}
+#aiPreview .chip{display:inline-flex;align-items:center;padding:10px 13px;font-size:10px;letter-spacing:1px;text-transform:uppercase;text-decoration:none}
+
 </style>
 </head>
 <body>
@@ -366,7 +371,7 @@ label{color:#b4bac5}
     <div class="panel" id="livePanel">
       <div class="tag">LIVE STREAM · OPTIONAL</div>
       <h2>Clip a live stream as it happens</h2>
-      <p class="sub">Any creator's live link. It watches the whole stream for you — live viewers and live chat — and cuts the moment they react, or you press <b>CUT</b> when you see one. Clips are original by default: your voiceover and captions over the moment, credited to the creator, and they go to the Editor and Schedule like any other clip.</p>
+      <p class="sub">Any creator's live link. It watches the whole stream for you — live viewers and live chat — and cuts the moment they react, or you press <b>CUT</b> when you see one. Clips are original by default: an AI voiceover and captions over the moment, credited to the creator, and they go to the Editor and Schedule like any other clip.</p>
 
       <div id="liveIdle">
         <label for="liveUrl">Live stream link</label>
@@ -395,7 +400,7 @@ label{color:#b4bac5}
           <label for="liveReaction">Your reaction time <b id="liveReactionOut">8s</b></label>
           <input id="liveReaction" type="range" min="0" max="30" step="1" value="8">
           <p class="note">How long it takes you to press after the moment happens. It comes off the end of every cut, so the clip keeps the moment you saw.</p>
-          <label class="check"><input type="checkbox" id="liveOriginal" checked> Make original commentary clips — my voice and captions over the moment, never a re-upload of someone else's stream.</label>
+          <label class="check"><input type="checkbox" id="liveOriginal" checked> Make original commentary clips — an AI voice and captions over the moment, never a re-upload of someone else's stream.</label>
         </div>
         <div>
           <label for="liveAuto">When to cut</label>
@@ -413,7 +418,7 @@ label{color:#b4bac5}
           <p class="note">Only needed when the clock starts at 0:00 on a stream that has been running longer.</p>
         </div>
       </div>
-      <p class="note">It cannot watch the picture itself, so it watches what the audience does — viewer spikes and live chat — and cuts where they react; your own press is always sharper. A stream cannot be recorded while it plays, so each cut keeps the exact timestamps and the post: add your recording when it exists. Original mode writes your voiceover and captions over the moment, credited to the creator — your own take, not a re-upload. Only clip streams you may reuse.</p>
+      <p class="note">It cannot watch the picture itself, so it watches what the audience does — viewer spikes and live chat — and cuts where they react; your own press is always sharper. A stream cannot be recorded while it plays, so each cut keeps the exact timestamps and the post: add your recording when it exists. Original mode writes an AI voiceover script and captions over the moment, credited to the creator — your own take, not a re-upload. Only clip streams you may reuse.</p>
     </div>
 
     <div id="runResults"></div>
@@ -436,6 +441,21 @@ label{color:#b4bac5}
       <label for="editorPick">Which clip</label>
       <select id="editorPick"></select>
       <div id="editorBody"></div>
+    </div>
+
+    <div class="panel" id="aiPanel" hidden>
+      <div class="tag">AI VOICEOVER</div>
+      <h2>Let the AI narrate it</h2>
+      <p class="sub">The AI reads your take over the clip in a real neural voice — not your voice, and not the creator's. It downloads the voice once (about 60 MB), then works offline and renders the whole clip in this browser.</p>
+      <label for="aiVoice">AI voice</label>
+      <select id="aiVoice"></select>
+      <div class="actions">
+        <button type="button" data-act="ai-hear">HEAR THE AI VOICE</button>
+        <button type="button" class="go" data-act="ai-render">MAKE THE AI CLIP →</button>
+      </div>
+      <div class="result" id="aiStatus"></div>
+      <div id="aiPreview"></div>
+      <p class="note">The rendered clip is a real video in your chosen format: the AI voice, the on-screen captions, the source credit and the moment's timestamps — your own work referencing the stream, not a copy of it. Publishing uploads that file straight to your channel.</p>
     </div>
   </section>
 
@@ -776,6 +796,7 @@ label{color:#b4bac5}
     ch.live.watch = ch.live.watch !== false;
     ch.live.original = ch.live.original !== false;
     ch.live.pollSec = clamp(Number(ch.live.pollSec) || 10, 5, 60);
+    if (typeof ch.live.voiceId !== 'string' || !ch.live.voiceId) ch.live.voiceId = 'en_US-hfc_female-medium';
     ch.live.samples = Array.isArray(ch.live.samples) ? ch.live.samples.filter(s => s && isFinite(Number(s.v))).slice(-40) : [];
     ch.live.chatLines = Array.isArray(ch.live.chatLines) ? ch.live.chatLines.filter(Boolean).slice(-12) : [];
     ch.live.viewers = Math.max(0, Number(ch.live.viewers) || 0);
@@ -1641,7 +1662,7 @@ label{color:#b4bac5}
       `This is ${source.channel}'s live stream — I am cutting at ${when}, where the moment happens.`,
       `Why this bit: ${why}.`,
       chat.length ? `The chat was saying ${chat.map(t => '“' + t + '”').join(', ')}.` : 'Watch it for yourself — the full stream is linked below.',
-      `My take: that is the part of a live stream worth keeping, and ${source.channel} still owns the moment.`,
+      `The take: that is the part of a live stream worth keeping, and ${source.channel} still owns the moment.`,
       `Full stream: ${source.url} at ${when}. Go give ${source.channel} the view.`,
     ];
     return {
@@ -1649,7 +1670,7 @@ label{color:#b4bac5}
       captions: [
         source.channel + ' WAS LIVE',
         truncate(String(moment ? moment.why : 'THE MOMENT AT ' + when).toUpperCase(), 62),
-        'MY TAKE · FULL STREAM LINKED',
+        'AI TAKE · FULL STREAM LINKED',
       ],
     };
   }
@@ -1658,7 +1679,7 @@ label{color:#b4bac5}
     const source = item.source;
     const lines = [item.hook, ''];
     if (item.original) {
-      lines.push(`My own voiceover and on-screen text over a moment from ${source.channel}'s live stream — not a re-upload of their stream.`);
+      lines.push(`AI voiceover and on-screen text over a moment from ${source.channel}'s live stream — not a re-upload of their stream.`);
       lines.push(`Source, credited: “${source.title}” by ${source.channel}.`);
       lines.push(`The moment: ${fmtStamp(item.start)}–${fmtStamp(item.end)}${moment ? ' — spotted because ' + moment.why : ''}.`);
       lines.push(`Full stream: ${source.url}${source.url.includes('?') ? '&' : '?'}t=${Math.floor(item.start)}s`);
@@ -1672,6 +1693,304 @@ label{color:#b4bac5}
     }
     lines.push('', item.tags.map(t => '#' + String(t).replace(/[^a-z0-9]/gi, '')).join(' '));
     return lines.join('\n').trim();
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  AI voiceover — a neural voice in this browser, no key, no account
+   * ------------------------------------------------------------------ */
+  const AI_VOICE = 'en_US-hfc_female-medium';
+  const AI_MODULE = 'https://cdn.jsdelivr.net/npm/@diffusionstudio/vits-web@1/+esm';
+  let aiLib = null;
+  let aiLibTried = false;
+  let aiVoices = [];
+  let aiRendering = false;
+  let aiPreview = null;
+
+  function aiVoiceId() {
+    return state.channel.live.voiceId || AI_VOICE;
+  }
+
+  async function loadAi() {
+    if (aiLib) return aiLib;
+    if (aiLibTried) return null;
+    aiLibTried = true;
+    try {
+      aiLib = await import(AI_MODULE);
+      return aiLib;
+    } catch (err) {
+      aiLib = null;
+      log('failed', '', 'The AI voice could not load: ' + (err && err.message ? err.message : String(err)));
+      return null;
+    }
+  }
+
+  function aiVoiceLabel(v) {
+    const lang = v.language || {};
+    const place = lang.country_english || (lang.code || '').split('_')[1] || lang.name_english || '';
+    return String(v.name || v.key) + (place ? ' · ' + place : '') + (v.quality ? ' · ' + v.quality : '');
+  }
+
+  async function loadAiVoices() {
+    const select = $('#aiVoice');
+    if (!select) return;
+    const lib = await loadAi();
+    if (!lib) {
+      select.innerHTML = '<option value="">AI voice needs the hosted link and a network once</option>';
+      return;
+    }
+    try {
+      const list = await lib.voices();
+      const all = (Array.isArray(list) ? list : Object.values(list)).filter(v => v && v.key);
+      const english = all.filter(v => /^en_/.test(v.key));
+      const good = english.filter(v => /(medium|high)/.test(v.key));
+      aiVoices = (good.length ? good : english.length ? english : all).slice(0, 40);
+      const current = aiVoiceId();
+      select.innerHTML = aiVoices.map(v => `<option value="${esc(v.key)}" ${v.key === current ? 'selected' : ''}>${esc(aiVoiceLabel(v))}</option>`).join('');
+      if (aiVoices.length && !aiVoices.some(v => v.key === current)) {
+        state.channel.live.voiceId = aiVoices[0].key;
+        save();
+        select.value = aiVoices[0].key;
+      }
+    } catch (err) {
+      select.innerHTML = '<option value="">Could not list the voices</option>';
+    }
+  }
+
+  async function aiHear() {
+    const item = byId(editorId);
+    const text = item && item.commentary ? item.commentary.spoken.join(' ') : '';
+    if (!text) { toast('Pick an original clip in the Editor first.'); return; }
+    const box = $('#aiStatus');
+    if (box) { box.classList.add('show'); box.textContent = 'Loading the AI voice…'; }
+    const lib = await loadAi();
+    if (!lib) { if (box) box.textContent = 'The AI voice could not load. Open the hosted link with a network, then try again.'; return; }
+    try {
+      const wav = await lib.predict({ text, voiceId: aiVoiceId() }, p => {
+        if (box && p && p.total) box.textContent = 'Downloading the voice model once — ' + Math.round((p.loaded / p.total) * 100) + '%.';
+      });
+      const url = URL.createObjectURL(wav);
+      const audio = new Audio(url);
+      if (box) box.textContent = 'Playing the AI voice…';
+      audio.onended = () => { if (box) box.textContent = 'That is the AI voice — press MAKE THE AI CLIP to render the whole thing.'; URL.revokeObjectURL(url); };
+      audio.play().catch(() => { if (box) box.textContent = 'The browser blocked the sound — press play in the player bar.'; });
+    } catch (err) {
+      if (box) box.textContent = 'The AI voice failed: ' + (err && err.message ? err.message : String(err));
+    }
+  }
+
+  function wrapDraw(g, text, x, y, maxW, lineH, maxLines) {
+    const words = String(text).split(/\s+/).filter(Boolean);
+    let line = '';
+    let used = 0;
+    for (let i = 0; i < words.length; i++) {
+      const next = line ? line + ' ' + words[i] : words[i];
+      if (g.measureText(next).width > maxW && line) {
+        g.fillText(line, x, y + used * lineH);
+        used++;
+        if (used >= maxLines) return used;
+        line = words[i];
+      } else {
+        line = next;
+      }
+    }
+    if (line && used < maxLines) { g.fillText(line, x, y + used * lineH); used++; }
+    return used;
+  }
+
+  function drawAiFrame(g, o) {
+    const w = o.w, h = o.h, t = o.t, pad = Math.round(Math.min(w, h) * 0.06);
+    const bg = g.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#0a0d12');
+    bg.addColorStop(0.55, '#0c1116');
+    bg.addColorStop(1, '#10180f');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+
+    const glow = g.createRadialGradient(w * 0.78, h * (0.16 + 0.04 * Math.sin(t * 0.7)), 0, w * 0.78, h * 0.18, w);
+    glow.addColorStop(0, 'rgba(199,255,98,0.20)');
+    glow.addColorStop(0.45, 'rgba(199,255,98,0.05)');
+    glow.addColorStop(1, 'rgba(199,255,98,0)');
+    g.fillStyle = glow;
+    g.fillRect(0, 0, w, h);
+
+    g.textBaseline = 'top';
+    g.textAlign = 'left';
+    g.fillStyle = '#c7ff62';
+    g.font = '700 ' + Math.round(w * 0.026) + 'px Inter, Arial, sans-serif';
+    g.fillText('AI TAKE · CLIPFORGE', pad, pad);
+
+    g.textAlign = 'right';
+    g.fillStyle = '#8b93a1';
+    g.font = '600 ' + Math.round(w * 0.023) + 'px Inter, Arial, sans-serif';
+    g.fillText(fmtStamp(o.item.start) + '–' + fmtStamp(o.item.end), w - pad, pad);
+    g.textAlign = 'left';
+
+    g.fillStyle = '#f5f7fa';
+    g.font = '800 ' + Math.round(w * 0.072) + 'px Inter, Arial, sans-serif';
+    wrapDraw(g, o.title, pad, h * 0.15, w - pad * 2, Math.round(w * 0.085), 3);
+
+    let idx = -1;
+    for (let i = 0; i < o.starts.length; i++) if (t >= o.starts[i]) idx = i;
+    const line = idx >= 0 ? o.spoken[idx] : '';
+    const fade = idx >= 0 ? Math.min(1, Math.max(0, (t - o.starts[idx]) / 0.4)) : 0;
+    if (line) {
+      const boxY = h * 0.5;
+      g.globalAlpha = fade;
+      g.fillStyle = 'rgba(14,17,23,0.92)';
+      g.fillRect(pad - 10, boxY - 14, w - pad * 2 + 20, h * 0.3);
+      g.strokeStyle = 'rgba(199,255,98,0.45)';
+      g.lineWidth = 2;
+      g.strokeRect(pad - 10, boxY - 14, w - pad * 2 + 20, h * 0.3);
+      g.fillStyle = '#c7ff62';
+      g.font = '700 ' + Math.round(w * 0.028) + 'px Inter, Arial, sans-serif';
+      g.fillText('AI VOICE', pad, boxY);
+      g.fillStyle = '#e8ecf2';
+      g.font = '600 ' + Math.round(w * 0.04) + 'px Inter, Arial, sans-serif';
+      wrapDraw(g, line, pad, boxY + h * 0.05, w - pad * 2, Math.round(w * 0.052), 4);
+      g.globalAlpha = 1;
+    }
+
+    g.fillStyle = '#7c8390';
+    g.font = '600 ' + Math.round(w * 0.022) + 'px Inter, Arial, sans-serif';
+    g.fillText('SOURCE · ' + truncate(o.item.source.channel + ' — ' + o.item.source.title, 64), pad, h - h * 0.155);
+    g.fillStyle = '#c7ff62';
+    g.fillText('FULL STREAM LINKED IN THE POST', pad, h - h * 0.125);
+
+    const barY = h - h * 0.085;
+    g.fillStyle = 'rgba(255,255,255,0.10)';
+    g.fillRect(pad, barY, w - pad * 2, 6);
+    g.fillStyle = '#c7ff62';
+    g.fillRect(pad, barY, (w - pad * 2) * Math.min(1, t / Math.max(1, o.total)), 6);
+  }
+
+  async function aiRecord(item, wavs) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) throw new Error('This browser cannot mix the AI voice.');
+    const ctx = new Ctx();
+    if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (err) { /* ignore */ } }
+    const buffers = [];
+    for (let i = 0; i < wavs.length; i++) {
+      const data = await wavs[i].arrayBuffer();
+      buffers.push(await ctx.decodeAudioData(data));
+    }
+    let at = ctx.currentTime + 0.5;
+    const starts = [];
+    buffers.forEach(buf => { starts.push(at); at += buf.duration + 0.35; });
+    const total = Math.max(4, at - ctx.currentTime + 0.4);
+
+    const format = item.format === '16:9' ? '16:9' : item.format === '1:1' ? '1:1' : '9:16';
+    const w = format === '16:9' ? 1280 : format === '1:1' ? 1080 : 720;
+    const h = format === '16:9' ? 720 : format === '1:1' ? 1080 : 1280;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const g = canvas.getContext('2d');
+
+    const dest = ctx.createMediaStreamDestination();
+    buffers.forEach((buf, i) => {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(dest);
+      src.start(starts[i]);
+    });
+
+    const stream = canvas.captureStream(30);
+    dest.stream.getAudioTracks().forEach(track => stream.addTrack(track));
+    const mime = window.MediaRecorder && MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm';
+    if (!window.MediaRecorder) throw new Error('This browser cannot record a video.');
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2500000 });
+    const chunks = [];
+    rec.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+    const done = new Promise(resolve => { rec.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' })); });
+
+    const began = Date.now();
+    rec.start();
+    await new Promise(resolve => {
+      const frame = () => {
+        const t = (Date.now() - began) / 1000;
+        drawAiFrame(g, { w, h, t, total, title: item.title, item, starts, spoken: item.commentary.spoken });
+        if (t >= total) { resolve(); return; }
+        requestAnimationFrame(frame);
+      };
+      frame();
+    });
+    rec.stop();
+    const blob = await done;
+    try { ctx.close(); } catch (err) { /* ignore */ }
+    return { blob, url: URL.createObjectURL(blob) };
+  }
+
+  async function aiRender() {
+    const item = byId(editorId);
+    if (!item) { toast('Pick a clip in the Editor first.'); return; }
+    if (!item.commentary) { toast('Pick an original commentary clip.'); return; }
+    if (aiRendering) return;
+    aiRendering = true;
+    renderAiPanel();
+    const box = $('#aiStatus');
+    if (box) { box.classList.add('show'); box.textContent = 'Preparing the AI voice…'; }
+    try {
+      const lib = await loadAi();
+      if (!lib) throw new Error('the AI voice could not load — open the hosted link with a network');
+      const voiceId = aiVoiceId();
+      const lines = item.commentary.spoken.slice(0, 8);
+      const wavs = [];
+      for (let i = 0; i < lines.length; i++) {
+        if (box) box.textContent = 'Making the AI voice ' + (i + 1) + ' of ' + lines.length + '…';
+        wavs.push(await lib.predict({ text: lines[i], voiceId }, p => {
+          if (box && p && p.total) box.textContent = 'Downloading the voice model once — ' + Math.round((p.loaded / p.total) * 100) + '%.';
+        }));
+      }
+      if (box) box.textContent = 'Rendering the clip with the AI voice — keep this screen open…';
+      const made = await aiRecord(item, wavs);
+      if (aiPreview && aiPreview.url) URL.revokeObjectURL(aiPreview.url);
+      aiPreview = { id: item.id, url: made.url, blob: made.blob };
+      item.aiClip = { voiceId, bytes: made.blob.size, madeAt: nowIso() };
+      save();
+      renderAiPanel();
+      if (box) box.textContent = 'AI clip ready — ' + (made.blob.size / 1048576).toFixed(1) + ' MB. Save it or publish it.';
+      toast('AI clip rendered ✓');
+    } catch (err) {
+      if (box) box.textContent = 'Could not render the AI clip: ' + (err && err.message ? err.message : String(err));
+    } finally {
+      aiRendering = false;
+    }
+  }
+
+  function publishAi(itemId) {
+    const item = byId(itemId);
+    if (!item) return;
+    if (!aiPreview || aiPreview.id !== itemId || !aiPreview.blob) { toast('Press MAKE THE AI CLIP first.'); return; }
+    if (!ytConnected()) { toast('Connect your YouTube channel in Settings first.'); setView('settings'); return; }
+    const file = new File([aiPreview.blob], 'clipforge-ai.webm', { type: 'video/webm' });
+    uploadClip(file, item);
+  }
+
+  function renderAiPanel() {
+    const panel = $('#aiPanel');
+    if (!panel) return;
+    const item = byId(editorId);
+    const show = Boolean(item && item.original && item.commentary);
+    panel.hidden = !show;
+    if (!show) return;
+    const select = $('#aiVoice');
+    if (select && !aiVoices.length) loadAiVoices();
+    const status = $('#aiStatus');
+    if (status && !aiRendering && (!aiPreview || aiPreview.id !== item.id)) {
+      status.classList.add('show');
+      status.textContent = item.commentary.spoken.length + ' lines · the AI reads them over the moment. Nothing of yours is recorded.';
+    }
+    const preview = $('#aiPreview');
+    if (!preview) return;
+    if (aiPreview && aiPreview.id === item.id) {
+      if (preview.dataset.url !== aiPreview.url) {
+        preview.innerHTML = `<video controls playsinline preload="metadata" src="${esc(aiPreview.url)}"></video><div class="actions"><a class="chip" href="${esc(aiPreview.url)}" download="clipforge-ai-${esc(item.id)}.webm">SAVE THE AI CLIP</a><button type="button" class="go" data-act="ai-publish" data-id="${esc(item.id)}">PUBLISH THE AI CLIP →</button></div>`;
+        preview.dataset.url = aiPreview.url;
+      }
+    } else if (preview.dataset.url) {
+      preview.innerHTML = '';
+      preview.dataset.url = '';
+    }
   }
 
   async function watchLive() {
@@ -1791,8 +2110,8 @@ label{color:#b4bac5}
     const base = source.title && source.title !== 'Live stream' ? source.title : source.channel + ' live';
     if (original) {
       item.commentary = buildCommentary(item, moment);
-      item.title = truncate(base + ' — my take', 92);
-      item.hook = moment ? 'I clipped this because ' + moment.why + '.' : 'The moment at ' + fmtStamp(item.end) + ', with my take.';
+      item.title = truncate(base + ' — AI take', 92);
+      item.hook = moment ? 'I clipped this because ' + moment.why + '.' : 'The moment at ' + fmtStamp(item.end) + ', with an AI take.';
     } else {
       item.title = truncate(base + ' — the moment at ' + fmtStamp(item.end), 92);
       item.hook = 'The moment at ' + fmtStamp(item.end) + ', cut live.';
@@ -2193,7 +2512,7 @@ label{color:#b4bac5}
 
   function renderActive() {
     if (view === 'autopilot') { renderBrain(); renderLive(); renderRunResults(); }
-    else if (view === 'editor') renderEditor();
+    else if (view === 'editor') { renderEditor(); renderAiPanel(); }
     else if (view === 'schedule') renderSchedule();
     else if (view === 'library') renderLibrary();
     else if (view === 'settings') renderSettings();
@@ -2306,7 +2625,7 @@ label{color:#b4bac5}
     return `<article class="item">
       <div class="thumb">${img}<span class="len">${fmtLen(item.end - item.start)}</span></div>
       <div>
-        <div class="item-top">${statusChip(item.status)}<span class="muted">${when}</span>${item.live ? '<span class="chip live-chip">LIVE CUT</span>' : ''}${item.original ? '<span class="chip solid">MY TAKE</span>' : ''}${item.kind === 'script' ? '<span class="chip solid">SCRIPT</span>' : ''}</div>
+        <div class="item-top">${statusChip(item.status)}<span class="muted">${when}</span>${item.live ? '<span class="chip live-chip">LIVE CUT</span>' : ''}${item.original ? '<span class="chip solid">AI TAKE</span>' : ''}${item.kind === 'script' ? '<span class="chip solid">SCRIPT</span>' : ''}</div>
         <h3>${esc(item.title)}</h3>
         <p class="muted">${esc(truncate(item.hook, 120))}</p>
         <div class="score"><span style="width:${Math.round(item.score)}%"></span></div>
@@ -2374,7 +2693,7 @@ label{color:#b4bac5}
         </div>
         ${segs ? `<details><summary>Transcript used (${item.segments.length} lines)</summary>${segs}</details>` : ''}
         ${item.kind === 'script' ? `<details open><summary>Script beats</summary>${(item.beats || []).map(b => `<p class="seg">${esc(b)}</p>`).join('')}</details>` : ''}
-        ${item.commentary ? `<details open><summary>Record this over the moment (${item.commentary.spoken.length} lines)</summary>${item.commentary.spoken.map((l, i) => `<p class="seg"><b>${i + 1}</b>${esc(l)}</p>`).join('')}<p class="muted" style="margin-top:10px">On-screen text: ${item.commentary.captions.map(c => esc(c)).join(' · ')}</p><p class="note">Record your own voice or facecam over this moment and upload that recording — your take, with the source credited.</p></details>` : ''}
+        ${item.commentary ? `<details open><summary>The AI voiceover (${item.commentary.spoken.length} lines)</summary>${item.commentary.spoken.map((l, i) => `<p class="seg"><b>${i + 1}</b>${esc(l)}</p>`).join('')}<p class="muted" style="margin-top:10px">On-screen text: ${item.commentary.captions.map(c => esc(c)).join(' · ')}</p><p class="note">The AI reads these over the moment in the AI voiceover panel below — or press MAKE THE AI CLIP and it renders the whole video.</p></details>` : ''}
       </div>
       <div>
         <label for="edHook">Hook (first line viewers read)</label>
@@ -2501,7 +2820,7 @@ label{color:#b4bac5}
     const when = item.scheduledAt ? `${esc(fmtDay(item.scheduledAt))}<br><span>${esc(fmtClock(item.scheduledAt))}${item.status === 'scheduled' ? ` · <span class="cd" data-until="${esc(item.scheduledAt)}"></span>` : ''}</span>` : '—';
     const meta = item.kind === 'script'
       ? 'Script plan · needs a render'
-      : `${esc(item.source.channel)} · ${esc(fmtStamp(item.start))}–${esc(fmtStamp(item.end))}${item.live ? ' · live' : ''}${item.original ? ' · my take' : ''}`;
+      : `${esc(item.source.channel)} · ${esc(fmtStamp(item.start))}–${esc(fmtStamp(item.end))}${item.live ? ' · live' : ''}${item.original ? ' · AI take' : ''}`;
     const actions = waiting
       ? `<button type="button" class="go" data-act="approve" data-id="${item.id}">APPROVE</button><button type="button" data-act="open-editor" data-id="${item.id}">EDIT</button>`
       : item.status === 'scheduled'
@@ -2583,6 +2902,7 @@ label{color:#b4bac5}
       original: true,
       pollSec: 10,
       lastPollAt: 0,
+      voiceId: 'en_US-hfc_female-medium',
       samples: [],
       broadcast: '',
       viewers: 0,
@@ -3729,6 +4049,9 @@ label{color:#b4bac5}
       return;
     }
 
+    if (act === 'ai-hear') { aiHear(); return; }
+    if (act === 'ai-render') { aiRender(); return; }
+    if (act === 'ai-publish') { publishAi(id); return; }
     if (act === 'live-watch') { watchLive(); return; }
     if (act === 'live-stop') { stopLive(); return; }
     if (act === 'live-cut') { liveCut(false); return; }
@@ -3798,10 +4121,15 @@ label{color:#b4bac5}
       renderLive();
       return;
     }
+    if (e.target.id === 'aiVoice') {
+      state.channel.live.voiceId = e.target.value || AI_VOICE;
+      save();
+      return;
+    }
     if (e.target.id === 'liveOriginal') {
       state.channel.live.original = e.target.checked;
       save();
-      toast(e.target.checked ? 'Original clips: your voice and captions over the moment.' : 'Raw cuts — only for your own stream or with the creator’s permission.');
+      toast(e.target.checked ? 'Original clips: an AI voice and captions over the moment.' : 'Raw cuts — only for your own stream or with the creator’s permission.');
       return;
     }
     if (e.target.id === 'liveReaction') {
