@@ -1787,6 +1787,7 @@ label{color:#b4bac5}
   let aiPicked = null;
   let aiPlaying = null;
   let voiceSaved = [];
+  let voiceSavedBytes = 0;
   let voiceSaving = false;
   let voiceSaveStopped = false;
   let voiceSaveText = '';
@@ -1846,8 +1847,8 @@ label{color:#b4bac5}
     if (voiceSaving) return voiceSaveText || 'Saving the voices…';
     const total = aiVoices.reduce((sum, v) => sum + voiceBytes(v), 0);
     if (!voiceSaved.length) return aiVoices.length + ' voices · ' + fmtMb(total) + ' to keep all of them on this device.';
-    if (voiceSaved.length >= aiVoices.length) return 'All ' + aiVoices.length + ' voices are stored here — none of them will download again.';
-    return voiceSaved.length + ' of ' + aiVoices.length + ' saved · ' + fmtMb(total) + ' for all of them.';
+    if (voiceSaved.length >= aiVoices.length) return 'All ' + aiVoices.length + ' voices are stored here — ' + fmtMb(voiceSavedBytes) + ' on this device, none will download again.';
+    return voiceSaved.length + ' of ' + aiVoices.length + ' saved · ' + fmtMb(voiceSavedBytes) + ' used here · ' + fmtMb(total) + ' for all.';
   }
 
   function renderVoices() {
@@ -1865,32 +1866,59 @@ label{color:#b4bac5}
       </div>`;
     }).join('') + `<div class="voice-confirm"><button type="button" class="go" data-act="voice-use" ${picked === inUse ? 'disabled' : ''}>USE ${esc(pickedLabel)}</button>
       <span class="voice-note">${picked === inUse ? 'This voice narrates everything — hear another, then use it.' : 'Hear it first, then use it — the Editor and the idea tool switch together.'}</span></div>`;
+    const removeLabel = !voiceSaved.length ? 'REMOVE SAVED VOICES'
+      : voiceSaved.length === 1 ? 'REMOVE THE SAVED VOICE (' + fmtMb(voiceSavedBytes) + ')'
+      : 'REMOVE ' + voiceSaved.length + ' SAVED VOICES (' + fmtMb(voiceSavedBytes) + ')';
     const saveRow = `<div class="voice-save"><button type="button" class="chip" data-act="voice-save-all" ${voiceSaving ? 'disabled' : ''}>${voiceSaving ? 'SAVING…' : 'SAVE ALL VOICES ON THIS DEVICE'}</button>
       <button type="button" class="chip" data-act="voice-save-stop" ${voiceSaving ? '' : 'disabled'}>STOP</button>
+      <button type="button" class="chip danger" data-act="voice-save-remove" ${voiceSaving || !voiceSaved.length ? 'disabled' : ''}>${esc(removeLabel)}</button>
       <span class="voice-note" data-voice-save>${esc(voiceSaveLine())}</span></div>`;
     const html = rows + saveRow;
     boxes.forEach(box => { box.innerHTML = html; });
   }
 
-  async function savedVoiceKeys() {
+  async function savedVoiceInfo() {
     const root = await navigator.storage.getDirectory();
     const keys = [];
+    let bytes = 0;
     const walk = async (dir, depth) => {
       if (depth > 5) return;
       for await (const [name, handle] of dir.entries()) {
         if (handle.kind === 'directory') { await walk(handle, depth + 1); continue; }
+        try { const file = await handle.getFile(); bytes += file.size || 0; } catch (err) { /* ignore */ }
         if (name.endsWith('.onnx')) keys.push(name.slice(0, -5));
       }
     };
     await walk(await root.getDirectoryHandle('piper', { create: true }), 0);
-    return keys;
+    return { keys, bytes };
   }
 
   async function loadVoiceSaved() {
     try {
-      voiceSaved = await savedVoiceKeys();
+      const info = await savedVoiceInfo();
+      voiceSaved = info.keys;
+      voiceSavedBytes = info.bytes;
       renderVoices();
-    } catch (err) { voiceSaved = []; }
+    } catch (err) { voiceSaved = []; voiceSavedBytes = 0; }
+  }
+
+  async function removeSavedVoices() {
+    if (voiceSaving || !voiceSaved.length) return;
+    const before = voiceSavedBytes;
+    const keys = voiceSaved.slice();
+    const ok = window.confirm('Delete ' + keys.length + ' saved voices (' + fmtMb(before) + ') from this device? Your clips, schedule and settings stay.');
+    if (!ok) return;
+    const lib = await loadAi();
+    if (lib && lib.remove) {
+      for (const key of keys) {
+        try { await lib.remove(key); } catch (err) { /* try the next one */ }
+      }
+    }
+    await loadVoiceSaved();
+    renderVoices();
+    toast(voiceSaved.length
+      ? 'Removed ' + (keys.length - voiceSaved.length) + ' of ' + keys.length + ' voices — the rest stayed.'
+      : 'Freed ' + fmtMb(before) + ' — your clips, schedule and settings stayed.');
   }
 
   async function saveAllVoices() {
@@ -3533,6 +3561,33 @@ label{color:#b4bac5}
     return btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
 
+  // Ask Google about the client and the redirect address before sending anyone to
+  // Google's error page: a dummy code that is spelled right only fails with
+  // invalid_grant, while a wrong client or unregistered address fails first.
+  async function preflightYt(clientId) {
+    try {
+      const body = new URLSearchParams({
+        client_id: clientId,
+        code: 'clipforge-preflight',
+        grant_type: 'authorization_code',
+        redirect_uri: redirectUri(),
+      });
+      const res = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body,
+      });
+      let data = {};
+      try { data = await res.json(); } catch (err) { data = {}; }
+      const text = String(data.error || '') + ' ' + String(data.error_description || '');
+      if (/invalid_grant/i.test(text)) return { verdict: 'ok', raw: '' };
+      const kind = ytFixFor(text, data.error || '');
+      return { verdict: kind === 'client' || kind === 'redirect' || kind === 'testing' ? kind : 'unknown', raw: text.replace(/\s+/g, ' ').trim() };
+    } catch (err) {
+      return { verdict: 'unknown', raw: '' };
+    }
+  }
+
   async function startYtConnect() {
     const yt = ytState();
     const field = $('#ytClientId');
@@ -3545,6 +3600,19 @@ label{color:#b4bac5}
     clearYtError();
     ytPickOpen = false;
     save();
+    const check = $('#ytCheck');
+    if (check) check.textContent = 'Checking that client and this address with Google…';
+    const pre = await preflightYt(clientId);
+    if (pre.verdict === 'client' || pre.verdict === 'redirect' || pre.verdict === 'testing') {
+      ytError(pre.verdict, pre.raw || (pre.verdict === 'redirect' ? 'redirect_uri_mismatch' : pre.verdict), 'auth');
+      if (check) check.textContent = '';
+      toast(YT_FIX[pre.verdict].title);
+      setView('settings');
+      render();
+      renderSettings();
+      return;
+    }
+    if (check) check.textContent = '';
     if (!window.crypto || !window.crypto.subtle) { toast('This browser cannot do the secure sign-in. Open it in Chrome.'); return; }
     if (location.protocol === 'file:') { toast('Open the hosted link to connect — a downloaded file has no address for Google to return to.'); return; }
     try {
@@ -4004,6 +4072,7 @@ label{color:#b4bac5}
       ${ytProjectNumber() ? `<p class="note">This client ID belongs to Google Cloud project <b>${esc(ytProjectNumber())}</b> — the Google links in the fixes open that exact project.</p>` : ''}
       <p class="note">Google showing <b>“Access blocked … has not completed the Google verification process”</b>? That means the account you signed in with is not on the test-user list of this client ID’s project. <button type="button" class="ghost small" data-act="yt-fix" data-fix="testing">SHOW THE FIX</button></p>
       <div class="actions"><button type="button" class="primary" data-act="yt-connect">${saved ? 'RECONNECT YOUTUBE CHANNEL' : yt.clientId ? 'CONNECT YOUTUBE CHANNEL' : 'SAVE AND CONNECT'}</button></div>
+      <p class="note" id="ytCheck">Connect checks the client and the address with Google first, so a wrong one is caught here instead of on Google’s error page.</p>
       ${uri ? '' : '<p class="note">A downloaded file has no web address, so Google cannot send you back. Open the hosted link to connect.</p>'}
       ${ytTroubleHtml()}`;
   }
@@ -4450,6 +4519,7 @@ label{color:#b4bac5}
     if (act === 'voice-use') { voiceUse(); return; }
     if (act === 'voice-save-all') { saveAllVoices(); return; }
     if (act === 'voice-save-stop') { voiceSaveStopped = true; setVoiceStatus('Stopping after this voice…'); return; }
+    if (act === 'voice-save-remove') { removeSavedVoices(); return; }
     if (act === 'quality') {
       if (QUALITY[btn.dataset.quality]) { state.channel.quality = btn.dataset.quality; save(); renderQuality(); }
       return;
