@@ -45,6 +45,14 @@
   const fmtDay = iso => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   const fmtClock = iso => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   const fmtLen = sec => fmtStamp(sec);
+  const isoDateLocal = iso => {
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? '' : d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  };
+  const isoTimeLocal = iso => {
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? '' : pad(d.getHours()) + ':' + pad(d.getMinutes());
+  };
 
   const humanGap = ms => {
     const s = Math.max(0, Math.floor(ms / 1000));
@@ -971,6 +979,24 @@
   /* ------------------------------------------------------------------ *
    *  Editor actions
    * ------------------------------------------------------------------ */
+  function scheduleAtTime(item, iso) {
+    const when = new Date(iso);
+    if (isNaN(when.getTime())) { toast('That date and time did not parse.'); return; }
+    if (when.getTime() < Date.now() + 60000) { toast('Pick a time at least a minute from now.'); return; }
+    const clash = state.items.find(i => i.id !== item.id && (i.status === 'scheduled' || i.status === 'ready') && i.scheduledAt && new Date(i.scheduledAt).getTime() === when.getTime());
+    if (clash) { toast('Another post is already set for that exact time.'); return; }
+    item.scheduledAt = when.toISOString();
+    item.status = 'scheduled';
+    item.decision = item.decision || { verdict: 'scheduled', reasons: [], at: nowIso() };
+    item.decision.verdict = 'scheduled';
+    item.decision.at = nowIso();
+    item.decision.reasons.push(`You set the post time to ${fmtDay(item.scheduledAt)} at ${fmtClock(item.scheduledAt)}.`);
+    log('scheduled', item.id, `“${truncate(item.title, 55)}” set to ${fmtDay(item.scheduledAt)} ${fmtClock(item.scheduledAt)} by you.`);
+    save();
+    render();
+    toast('Scheduled for ' + fmtDay(item.scheduledAt) + ' ' + fmtClock(item.scheduledAt) + '.');
+  }
+
   function scheduleItem(item) {
     const ch = state.channel;
     const existing = state.items.filter(i => i.id !== item.id && (i.status === 'scheduled' || i.status === 'ready')).map(i => i.scheduledAt);
@@ -1204,6 +1230,12 @@
     const item = byId(editorId);
     if (!item) { body.innerHTML = ''; return; }
 
+    const proposed = item.status === 'scheduled' && item.scheduledAt ? item.scheduledAt : (nextSlots(state.channel, 1, Date.now())[0] || '');
+    const whenDate = proposed ? isoDateLocal(proposed) : '';
+    const whenTime = proposed ? isoTimeLocal(proposed) : '';
+    const whenNow = item.status === 'scheduled' && item.scheduledAt
+      ? `Currently set for ${fmtDay(item.scheduledAt)} at ${fmtClock(item.scheduledAt)}.`
+      : 'Leave it empty and the AI picks the next free slot, or set your own time.';
     const dur = Math.max(10, Math.round(item.source.durationSec || item.end + 30));
     const start = Math.round(item.start);
     const end = Math.round(item.end);
@@ -1242,6 +1274,15 @@
         <textarea id="edDesc" data-field="description" rows="9">${esc(item.description)}</textarea>
         <label for="edTags">Tags (comma separated)</label>
         <input id="edTags" data-field="tags" value="${esc(item.tags.join(', '))}" autocomplete="off">
+        <label for="edWhenDate">Date and time to post</label>
+        <div class="when-row">
+          <input id="edWhenDate" type="date" value="${esc(whenDate)}" aria-label="Post date">
+          <input id="edWhenTime" type="time" value="${esc(whenTime)}" aria-label="Post time">
+        </div>
+        <p class="muted" style="margin-top:8px">${esc(whenNow)}</p>
+        <div class="actions">
+          <button type="button" class="go" data-act="schedule-at" data-id="${item.id}">SCHEDULE AT THIS TIME</button>
+        </div>
         <div class="actions">
           <button type="button" class="go" data-act="approve" data-id="${item.id}">APPROVE &amp; SCHEDULE</button>
           <button type="button" data-act="publish-now" data-id="${item.id}">PUBLISH NOW</button>
@@ -1301,7 +1342,7 @@
    * ------------------------------------------------------------------ */
   function renderSchedule() {
     const ch = state.channel;
-    $('#scheduleSub').textContent = `${ch.days.length} day${ch.days.length === 1 ? '' : 's'} a week at ${ch.hours.join(' and ')} · ${pct(ch.confidenceFloor)} confidence floor · ${ch.autonomy === 'auto' ? 'the AI makes the final call' : ch.autonomy === 'review' ? 'the AI proposes, you approve' : 'drafts only'}.`;
+    $('#scheduleSub').textContent = `${ch.days.length} day${ch.days.length === 1 ? '' : 's'} a week at ${ch.hours.join(' and ')} · ${pct(ch.confidenceFloor)} confidence floor · ${ch.autonomy === 'auto' ? 'the AI makes the final call' : ch.autonomy === 'review' ? 'the AI proposes, you approve' : 'drafts only'} · set an exact date and time in a clip’s editor.`;
 
     const scheduled = state.items.filter(i => i.status === 'scheduled').sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
     const ready = state.items.filter(i => i.status === 'ready').sort((a, b) => new Date(b.scheduledAt) - new Date(a.scheduledAt));
@@ -1350,7 +1391,7 @@
     const actions = waiting
       ? `<button type="button" class="go" data-act="approve" data-id="${item.id}">APPROVE</button><button type="button" data-act="open-editor" data-id="${item.id}">EDIT</button>`
       : item.status === 'scheduled'
-        ? `<button type="button" class="go" data-act="publish-now" data-id="${item.id}">PUBLISH NOW</button><button type="button" data-act="reschedule" data-id="${item.id}">MOVE</button><button type="button" data-act="hold" data-id="${item.id}">HOLD</button>`
+        ? `<button type="button" class="go" data-act="publish-now" data-id="${item.id}">PUBLISH NOW</button><button type="button" data-act="open-editor" data-id="${item.id}">EDIT TIME</button><button type="button" data-act="reschedule" data-id="${item.id}">MOVE</button><button type="button" data-act="hold" data-id="${item.id}">HOLD</button>`
         : item.status === 'ready' || item.status === 'failed'
           ? `<button type="button" class="go" data-act="retry-publish" data-id="${item.id}">RETRY</button><button type="button" data-act="open-editor" data-id="${item.id}">EDIT</button>`
           : `<button type="button" data-act="open-editor" data-id="${item.id}">EDIT</button>`;
@@ -2333,6 +2374,21 @@
     save();
   }
 
+  async function lockNow() {
+    if (!sessionKey) return;
+    try {
+      const sealed = await encryptWith(sessionKey, state);
+      localStorage.setItem(KEY, JSON.stringify({ enc: true, v: 2, salt: sessionSalt, iv: sealed.iv, ct: sealed.ct }));
+    } catch (err) {
+      toast('This browser is not letting Clipforge save — the lock was not applied.');
+      return;
+    }
+    sessionKey = null;
+    sessionSalt = '';
+    lockScreen('');
+    toast('Locked. Enter your PIN to open Clipforge.');
+  }
+
   function renderLockControls() {
     const stateEl = $('#lockState');
     const controls = $('#lockControls');
@@ -2342,14 +2398,14 @@
       ? 'This device is locked. Clips, the queue, settings and the decision log are encrypted on disk and only open with your PIN.'
       : 'This device is not locked. Anyone who opens this file on this computer can read and change your channel. Set a PIN to encrypt it.';
     controls.innerHTML = locked
-      ? `<div class="actions"><button type="button" data-act="change-pin">CHANGE PIN</button><button type="button" class="danger" data-act="remove-lock">REMOVE LOCK</button></div>
-         <p class="note">Keep the PIN safe: it never leaves this browser and there is no reset. Without it, what is stored here stays unreadable. Move to another device with an encrypted backup.</p>`
+      ? `<div class="actions"><button type="button" data-act="lock-now">LOCK NOW</button><button type="button" data-act="change-pin">CHANGE PIN</button><button type="button" class="danger" data-act="remove-lock">REMOVE LOCK</button></div>
+         <p class="note">Clipforge asks for this PIN the next time it opens on this device. Keep it safe: it never leaves this browser and there is no reset. Move to another device with an encrypted backup.</p>`
       : `<label for="pinA">Choose a PIN (at least 4 characters)</label>
          <input id="pinA" type="password" autocomplete="new-password" placeholder="PIN">
          <label for="pinB">Repeat the PIN</label>
          <input id="pinB" type="password" autocomplete="new-password" placeholder="PIN">
          <button class="primary" type="button" data-act="set-lock">LOCK THIS APP →</button>
-         <p class="note">The PIN encrypts everything Clipforge keeps in this browser. Free, local, no account.</p>`;
+         <p class="note">After this, Clipforge asks for the PIN every time it opens on this device. Set it on the exact link you use — the PIN is stored per web address, not per device. It encrypts everything Clipforge keeps in this browser. Free, local, no account.</p>`;
   }
 
   /* ------------------------------------------------------------------ *
@@ -2436,6 +2492,7 @@
     if (act === 'reset') { resetAll(); return; }
     if (act === 'copy-desc') { const item = byId(id); if (item) copyPostText(item); return; }
 
+    if (act === 'lock-now') { lockNow(); return; }
     if (act === 'set-lock') {
       const a = ($('#pinA') || {}).value || '';
       const b = ($('#pinB') || {}).value || '';
@@ -2469,6 +2526,17 @@
     if ((act === 'publish-now' || act === 'retry-publish') && ytConnected()) { askForVideo(item); return; }
     if (act === 'publish-now') { publishNow(item); return; }
     if (act === 'reschedule') { rescheduleItem(item); return; }
+    if (act === 'schedule-at') {
+      if (item.kind === 'script') { toast('This is a script plan — it needs a render before it can post.'); return; }
+      const date = ($('#edWhenDate') || {}).value || '';
+      const time = ($('#edWhenTime') || {}).value || '';
+      if (!date || !time) { toast('Pick both a date and a time first.'); return; }
+      const parts = date.split('-').map(Number);
+      const clock = time.split(':').map(Number);
+      const when = new Date(parts[0], parts[1] - 1, parts[2], clock[0], clock[1], 0, 0);
+      scheduleAtTime(item, when.toISOString());
+      return;
+    }
     if (act === 'retry-publish') { retryPublish(item); return; }
   });
 

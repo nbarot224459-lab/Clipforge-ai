@@ -76,6 +76,9 @@ input[type=range]{padding:0;border:0;background:transparent;box-shadow:none;acce
 .item h3{margin:0 0 6px;font-size:14px;line-height:1.4}
 .score{height:5px;border-radius:3px;background:#1e232c;overflow:hidden;margin:9px 0 4px}
 .score span{display:block;height:100%;background:linear-gradient(90deg,#7d9a3f,#c7ff62)}
+.when-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.when-row input{min-width:0}
+@media(max-width:400px){.when-row{grid-template-columns:1fr}}
 .score-meta{display:flex;justify-content:space-between;color:#7c8390;font-size:10px;letter-spacing:.5px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .chip{font-size:10px;color:#a9b0bc;border:1px solid #303743;border-radius:5px;padding:4px 8px;background:#12151c}
