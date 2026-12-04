@@ -143,6 +143,7 @@
         handle: '@clipforge',
         style: 'best',
         format: '9:16',
+        quality: '1080',
         length: 45,
         batch: 3,
         autonomy: 'auto',
@@ -175,6 +176,7 @@
     ch.leadMinutes = clamp(Number(ch.leadMinutes) || 0, 0, 1440);
     if (!STYLES[ch.style]) ch.style = 'best';
     if (!FORMATS[ch.format]) ch.format = '9:16';
+    if (!QUALITY[ch.quality]) ch.quality = '1080';
     ch.yt = Object.assign(ytDefaults(), ch.yt && typeof ch.yt === 'object' ? ch.yt : {});
     ch.live = Object.assign(liveDefaults(), ch.live && typeof ch.live === 'object' ? ch.live : {});
     ch.live.reactionSec = clamp(Number(ch.live.reactionSec) || 0, 0, 60);
@@ -1085,6 +1087,36 @@
   /* ------------------------------------------------------------------ *
    *  AI voiceover — a neural voice in this browser, no key, no account
    * ------------------------------------------------------------------ */
+  const QUALITY = {
+    '720': { label: '720p', note: 'small file, fast', edge: 720, mbps: 2 },
+    '1080': { label: '1080p', note: 'what phones play', edge: 1080, mbps: 4 },
+    '1440': { label: '1440p', note: 'sharpest, slowest', edge: 1440, mbps: 8 },
+  };
+
+  function clipQuality() {
+    return QUALITY[state.channel.quality] ? state.channel.quality : '1080';
+  }
+
+  function renderSize(format, quality) {
+    const q = QUALITY[quality] || QUALITY['1080'];
+    if (format === '16:9') return { w: Math.round(q.edge * 16 / 9), h: q.edge };
+    if (format === '1:1') return { w: q.edge, h: q.edge };
+    return { w: q.edge, h: Math.round(q.edge * 16 / 9) };
+  }
+
+  function renderQuality() {
+    const boxes = [$('#aiQuality'), $('#ideaQuality')].filter(Boolean);
+    if (!boxes.length) return;
+    const format = state.channel.format;
+    const cur = clipQuality();
+    const size = renderSize(format, cur);
+    const html = Object.keys(QUALITY).map(key => {
+      const s = renderSize(format, key);
+      return `<button type="button" class="q${key === cur ? ' on' : ''}" data-act="quality" data-quality="${key}">${esc(QUALITY[key].label)}<span>${s.w}×${s.h}</span></button>`;
+    }).join('') + `<p class="voice-note">${size.w} × ${size.h} · about ${(QUALITY[cur].mbps * 10 / 8).toFixed(0)} MB per 10 seconds — ${esc(QUALITY[cur].note)}. Higher quality takes longer to render.</p>`;
+    boxes.forEach(box => { box.innerHTML = html; });
+  }
+
   const AI_VOICE = 'en_US-hfc_female-medium';
   const AI_MODULE = 'https://cdn.jsdelivr.net/npm/@diffusionstudio/vits-web@1/+esm';
   let aiLib = null;
@@ -1335,8 +1367,9 @@
     const total = Math.max(4, at - ctx.currentTime + 0.4);
 
     const format = item.format === '16:9' ? '16:9' : item.format === '1:1' ? '1:1' : '9:16';
-    const w = format === '16:9' ? 1280 : format === '1:1' ? 1080 : 720;
-    const h = format === '16:9' ? 720 : format === '1:1' ? 1080 : 1280;
+    const size = renderSize(format, clipQuality());
+    const w = size.w;
+    const h = size.h;
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
@@ -1354,7 +1387,7 @@
     dest.stream.getAudioTracks().forEach(track => stream.addTrack(track));
     const mime = window.MediaRecorder && MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm';
     if (!window.MediaRecorder) throw new Error('This browser cannot record a video.');
-    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2500000 });
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: Math.round((QUALITY[clipQuality()] || QUALITY['1080']).mbps * 1000000) });
     const chunks = [];
     rec.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
     const done = new Promise(resolve => { rec.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' })); });
@@ -1373,7 +1406,7 @@
     rec.stop();
     const blob = await done;
     try { ctx.close(); } catch (err) { /* ignore */ }
-    return { blob, url: URL.createObjectURL(blob) };
+    return { blob, url: URL.createObjectURL(blob), w, h };
   }
 
   async function aiRender() {
@@ -1404,7 +1437,7 @@
       item.aiClip = { voiceId, bytes: made.blob.size, madeAt: nowIso() };
       save();
       renderAiPanel();
-      if (box) box.textContent = 'AI clip ready — ' + (made.blob.size / 1048576).toFixed(1) + ' MB. Save it or publish it.';
+      if (box) box.textContent = 'AI clip ready — ' + made.w + '×' + made.h + ' · ' + (made.blob.size / 1048576).toFixed(1) + ' MB. Save it or publish it.';
       toast('AI clip rendered ✓');
     } catch (err) {
       if (box) box.textContent = 'Could not render the AI clip: ' + (err && err.message ? err.message : String(err));
@@ -1505,7 +1538,7 @@
       item.aiClip = { voiceId, bytes: made.blob.size, madeAt: nowIso() };
       save();
       renderIdeaPanel();
-      if (status) status.textContent = 'Your video is ready — ' + (made.blob.size / 1048576).toFixed(1) + ' MB. Save it or publish it. It is also in the Editor.';
+      if (status) status.textContent = 'Your video is ready — ' + made.w + '×' + made.h + ' · ' + (made.blob.size / 1048576).toFixed(1) + ' MB. Save it or publish it. It is also in the Editor.';
       toast('Your idea is a video ✓');
     } catch (err) {
       if (status) status.textContent = 'Could not make the video: ' + (err && err.message ? err.message : String(err));
@@ -2090,8 +2123,8 @@
   }
 
   function renderActive() {
-    if (view === 'autopilot') { renderBrain(); renderLive(); renderIdeaPanel(); renderRunResults(); }
-    else if (view === 'editor') { renderEditor(); renderAiPanel(); }
+    if (view === 'autopilot') { renderBrain(); renderLive(); renderIdeaPanel(); renderQuality(); renderRunResults(); }
+    else if (view === 'editor') { renderEditor(); renderAiPanel(); renderQuality(); }
     else if (view === 'schedule') renderSchedule();
     else if (view === 'library') renderLibrary();
     else if (view === 'settings') renderSettings();
@@ -3636,6 +3669,10 @@
     if (act === 'voice-pick') { aiPicked = btn.dataset.voice || null; renderVoices(); return; }
     if (act === 'voice-hear') { voiceHear(btn.dataset.voice); return; }
     if (act === 'voice-use') { voiceUse(); return; }
+    if (act === 'quality') {
+      if (QUALITY[btn.dataset.quality]) { state.channel.quality = btn.dataset.quality; save(); renderQuality(); }
+      return;
+    }
     if (act === 'live-watch') { watchLive(); return; }
     if (act === 'live-stop') { stopLive(); return; }
     if (act === 'live-cut') { liveCut(false); return; }

@@ -306,3 +306,11 @@ label{color:#b4bac5}
 .voice-confirm{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 8px;background:#0e1319;border-top:1px solid #232832;position:sticky;bottom:0}
 .voice-confirm .go[disabled]{opacity:.45;cursor:default}
 .voice-note{font-size:11px;color:#8b93a1;line-height:1.45}
+
+/* Clip quality */
+.quality{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.quality .q{flex:1;min-width:92px;background:rgba(255,255,255,0.04);border:1px solid #2b323d;border-radius:9px;color:#c9d1dc;font:inherit;font-size:12px;padding:9px 10px;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.quality .q span{font-size:10px;letter-spacing:.4px;color:#7c8390}
+.quality .q.on{border-color:#c7ff62;background:rgba(199,255,98,0.10);color:#c7ff62}
+.quality .q.on span{color:#a9c98c}
+.quality .voice-note{flex:1 0 100%;margin:2px 0 0}
