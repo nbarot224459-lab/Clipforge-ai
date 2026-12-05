@@ -172,10 +172,10 @@
         <option value="12">Every 12 hours</option>
         <option value="24">Once a day</option>
       </select>
-      <label for="videoKey">Video engine key <span class="hint">optional · animated clips instead of title cards</span></label>
-      <input id="videoKey" type="password" placeholder="PixVerse API key" autocomplete="off">
-      <div class="actions"><button class="chip" type="button" data-act="video-key">SAVE THE KEY</button></div>
-      <p class="note">A key from platform.pixverse.ai makes a real animated clip from the hook and story the AI writes. The key stays in this browser only and is never part of a backup. Without it, it falls back to the AI-voice cards and says so.</p>
+      <label for="videoKey">Video engine URL <span class="hint">optional · animated clips instead of title cards</span></label>
+      <input id="videoKey" placeholder="https://your-worker.workers.dev" autocomplete="off" spellcheck="false">
+      <div class="actions"><button class="chip" type="button" data-act="video-key">SAVE THE URL</button><button class="chip" type="button" data-act="engine-check">CHECK THE ENGINE</button><button class="chip" type="button" data-act="engine-copy">COPY THE PROXY CODE</button></div>
+      <p class="note">A web page cannot call the video engine directly — its API gives no browser permission, and its key must never sit in a public page. So the app calls one small proxy: press <b>COPY THE PROXY CODE</b>, paste it into a new Worker at dash.cloudflare.com, add your PixVerse key there as the secret <b>PIXVERSE_API_KEY</b>, deploy, then paste the Worker address here and press <b>CHECK THE ENGINE</b>. Without it, the AI-voice cards are used and the panel says so.</p>
       <div class="result" id="autoStatus"></div>
       <div id="autoPick"></div>
       <p class="note">Needs Autopilot on and your YouTube channel connected — the AI reads YouTube with that connection. The AI voice downloads once, so the first video takes a while. Keep this tab open and it posts at the slot without another tap.</p>

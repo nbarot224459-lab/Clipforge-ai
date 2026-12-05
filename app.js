@@ -1001,16 +1001,49 @@
     }
   }
 
-  // The video engine: a fully animated clip from a prompt. The key stays in this
-  // browser only, never in a backup or in the app itself.
-  const VIDEO_KEY = 'clipforge.video.key';
+  // The video engine: a fully animated clip from a prompt. A browser cannot call
+  // it directly (its API is not open to web pages and the key must not sit in a
+  // public page), so the app calls one small proxy that holds the key.
+  const VIDEO_URL = 'clipforge.video.url';
 
-  function videoKeyGet() {
-    try { return String(localStorage.getItem(VIDEO_KEY) || '').trim(); } catch (err) { return ''; }
+  // The whole proxy, so the app can hand out its code with one button.
+  const ENGINE_WORKER = `export default {
+  async fetch(request, env) {
+    const cors = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'content-type',
+      'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+    };
+    if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
+    const url = new URL(request.url);
+    if (url.pathname === '/' || url.pathname === '/health') {
+      return Response.json({ ok: true, engine: 'pixverse', key: Boolean(env.PIXVERSE_API_KEY) }, { headers: cors });
+    }
+    if (!env.PIXVERSE_API_KEY) {
+      return Response.json({ error: 'Add PIXVERSE_API_KEY as a secret on this Worker.' }, { status: 500, headers: cors });
+    }
+    const init = {
+      method: request.method,
+      headers: {
+        'API-KEY': env.PIXVERSE_API_KEY,
+        'Ai-trace-id': crypto.randomUUID(),
+        'Content-Type': 'application/json',
+      },
+    };
+    if (request.method === 'POST') init.body = await request.text();
+    const res = await fetch('https://app-api.pixverse.ai' + url.pathname + url.search, init);
+    const text = await res.text();
+    return new Response(text, { status: res.status, headers: Object.assign({ 'Content-Type': 'application/json' }, cors) });
+  },
+};
+`;
+
+  function videoEngineGet() {
+    try { return String(localStorage.getItem(VIDEO_URL) || '').trim().replace(/\/+$/, ''); } catch (err) { return ''; }
   }
 
-  function videoKeySet(value) {
-    try { localStorage.setItem(VIDEO_KEY, String(value || '').trim()); return true; } catch (err) { return false; }
+  function videoEngineSet(value) {
+    try { localStorage.setItem(VIDEO_URL, String(value || '').trim().replace(/\/+$/, '')); return true; } catch (err) { return false; }
   }
 
   function autoPrompt(best, ch) {
@@ -1027,34 +1060,48 @@
   }
 
   async function videoGenerate(prompt, onStatus) {
-    const key = videoKeyGet();
-    if (!key) throw new Error('add the video engine key first');
+    const base = videoEngineGet();
+    if (!base) throw new Error('add the video engine URL first — a browser cannot call the engine directly');
     const say = text => { if (typeof onStatus === 'function') onStatus(text); };
-    const head = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key };
-    const startRes = await fetch('https://api.pixverse.ai/v1/video/text/generate', {
-      method: 'POST',
-      headers: head,
-      body: JSON.stringify({ prompt, aspect_ratio: '9:16', duration: 5, model: 'pixverse-v4.5' }),
+    const call = async (path, body) => {
+      let res;
+      try {
+        res = await fetch(base + path, {
+          method: body ? 'POST' : 'GET',
+          headers: body ? { 'Content-Type': 'application/json' } : {},
+          body: body ? JSON.stringify(body) : undefined,
+        });
+      } catch (err) {
+        throw new Error('could not reach the video engine — check the URL, then press CHECK THE ENGINE');
+      }
+      const data = await res.json().catch(() => ({}));
+      const code = Number(data.ErrCode);
+      if (!res.ok) throw new Error(data.ErrMsg || data.error || ('the engine responded ' + res.status));
+      if (Number.isFinite(code) && code !== 0) throw new Error(data.ErrMsg || ('the engine said ' + code));
+      return (data && data.Resp) || data || {};
+    };
+    const started = await call('/openapi/v2/video/text/generate', {
+      prompt,
+      aspect_ratio: '9:16',
+      duration: 5,
+      model: 'v4.5',
+      quality: '540p',
+      water_mark: false,
     });
-    const start = await startRes.json().catch(() => ({}));
-    if (!startRes.ok) throw new Error((start && (start.error || start.message)) || ('the video engine responded ' + startRes.status));
-    const startBody = (start && start.data) || start || {};
-    const id = startBody.video_id || startBody.id || start.video_id || start.id || '';
-    if (!id) throw new Error('the video engine did not return a video id');
+    const id = started.video_id || started.id || '';
+    if (!id) throw new Error('the engine did not return a video id');
     for (let i = 0; i < 60; i++) {
       await new Promise(r => setTimeout(r, 5000));
       say('The engine is animating it — check ' + (i + 1) + ' of up to 60…');
-      const res = await fetch('https://api.pixverse.ai/v1/video/result/' + encodeURIComponent(id), { headers: { Authorization: 'Bearer ' + key } });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error((data && (data.error || data.message)) || ('the video engine responded ' + res.status));
-      const body = (data && data.data) || data || {};
-      const state = String(body.status || body.state || '').toLowerCase();
-      if (state === 'failed' || state === 'error') throw new Error('the engine could not make that clip');
-      const url = body.video_url || body.url || (body.video && body.video.url) || '';
-      if (url && (state === 'completed' || state === 'succeeded' || state === 'success' || !state)) {
+      const body = await call('/openapi/v2/video/result/' + encodeURIComponent(id), null);
+      const status = Number(body.status);
+      if (status === 7) throw new Error('the engine refused that prompt — reword the hook');
+      if (status === 8) throw new Error('the engine could not make that clip');
+      const url = body.url || body.video_url || '';
+      if (status === 1 && url) {
         let blob = null;
         try {
-          const file = await fetch(url, { mode: 'cors' });
+          const file = await fetch(url);
           if (file.ok) blob = await file.blob();
         } catch (err) { /* the engine's link is shown instead */ }
         return { url, blob };
@@ -1063,10 +1110,27 @@
     throw new Error('the engine took too long — try again');
   }
 
+  async function engineCheck() {
+    const base = videoEngineGet();
+    if (!base) { toast('Add the video engine URL first.'); return; }
+    autoSay('Checking the video engine…');
+    try {
+      const res = await fetch(base + '/', { headers: { Accept: 'application/json' } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ('it responded ' + res.status));
+      if (data.engine !== 'pixverse') throw new Error('that address is not the proxy — it answered something else');
+      autoSay(data.key === false
+        ? 'The proxy answers, but PIXVERSE_API_KEY is not set on it yet — add that secret in the Worker settings.'
+        : 'The proxy answers and has its key. The AI can make fully animated clips now.');
+    } catch (err) {
+      autoSay('The engine did not answer: ' + (err && err.message ? err.message : String(err)) + ' — the address must be the Worker URL.');
+    }
+  }
+
   // The media: the video engine when its key is set (a fully animated clip), or
   // the AI-voice title cards when it is not.
   async function autoMakeMedia(item, best, lines, ch) {
-    if (videoKeyGet()) {
+    if (videoEngineGet()) {
       autoSay('Writing the hook and the story…');
       const prompt = autoPrompt(best, ch);
       autoSay('Asking the video engine for a fully animated clip — this takes a few minutes…');
@@ -1194,7 +1258,7 @@
     const every = $('#autoEvery');
     if (every && document.activeElement !== every) every.value = String(auto.everyHours);
     const keyField = $('#videoKey');
-    if (keyField && document.activeElement !== keyField) keyField.placeholder = videoKeyGet() ? 'A key is saved on this device — paste another to replace it' : 'PixVerse API key';
+    if (keyField && document.activeElement !== keyField) keyField.placeholder = videoEngineGet() || 'https://your-worker.workers.dev';
     const status = $('#autoStatus');
     if (status) {
       const text = auto.busy ? (auto.status || 'The AI is working…') : (auto.status || '');
@@ -4421,14 +4485,24 @@
     if (act === 'video-key') {
       const field = $('#videoKey');
       const value = ((field && field.value) || '').trim();
-      if (!value) { toast('Paste the video engine key first.'); return; }
-      if (videoKeySet(value)) {
+      if (!/^https?:\/\//i.test(value)) { toast('Paste the proxy address — it starts with https://'); return; }
+      if (videoEngineSet(value)) {
         if (field) field.value = '';
-        toast('Video engine saved — the AI will make animated clips with it.');
+        toast('Video engine saved — press CHECK THE ENGINE to be sure.');
       } else {
-        toast('This browser did not save the key.');
+        toast('This browser did not save the address.');
       }
       render();
+      return;
+    }
+    if (act === 'engine-check') { engineCheck(); return; }
+    if (act === 'engine-copy') {
+      const done = () => toast('Proxy code copied — paste it into a new Worker, not into a page.');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(ENGINE_WORKER).then(done).catch(() => toast('Copy failed — open proxy/pixverse-worker.js in the repo instead.'));
+      } else {
+        toast('This browser cannot copy — open proxy/pixverse-worker.js in the repo instead.');
+      }
       return;
     }
 
