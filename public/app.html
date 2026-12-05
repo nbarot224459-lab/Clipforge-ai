@@ -485,7 +485,7 @@ label{color:#b4bac5}
     <div class="panel">
       <div class="tag">AI PRODUCER · AUTOMATIC</div>
       <h2>The AI picks what to post</h2>
-      <p class="sub">It looks at YouTube with your channel, picks the video people are watching most, writes and voices its own take, makes the title, captions and tags, and renders the video on this device. <b>Nothing posts until you press APPROVE</b> — after that it uploads by itself at its slot, with no file to pick.</p>
+      <p class="sub">It looks at YouTube with your channel, picks the video people are watching most, writes a hook and a short story, and makes a fully animated clip with the video engine — no voice reading words over a title card. Then the title and tags, and it waits here. <b>Nothing posts until you press APPROVE</b> — after that it uploads by itself at its slot, with no file to pick.</p>
       <div class="actions"><button class="primary" id="autoToggle" type="button" data-act="auto-toggle">TURN THE AI PRODUCER ON</button><button class="ghost" type="button" data-act="auto-now">MAKE ONE NOW</button></div>
       <label for="autoTopic">Topic to watch on YouTube <span class="hint">optional · empty means your channel</span></label>
       <input id="autoTopic" placeholder="speedruns, games, highlights…" autocomplete="off">
@@ -496,6 +496,10 @@ label{color:#b4bac5}
         <option value="12">Every 12 hours</option>
         <option value="24">Once a day</option>
       </select>
+      <label for="videoKey">Video engine key <span class="hint">optional · animated clips instead of title cards</span></label>
+      <input id="videoKey" type="password" placeholder="PixVerse API key" autocomplete="off">
+      <div class="actions"><button class="chip" type="button" data-act="video-key">SAVE THE KEY</button></div>
+      <p class="note">A key from platform.pixverse.ai makes a real animated clip from the hook and story the AI writes. The key stays in this browser only and is never part of a backup. Without it, it falls back to the AI-voice cards and says so.</p>
       <div class="result" id="autoStatus"></div>
       <div id="autoPick"></div>
       <p class="note">Needs Autopilot on and your YouTube channel connected — the AI reads YouTube with that connection. The AI voice downloads once, so the first video takes a while. Keep this tab open and it posts at the slot without another tap.</p>
@@ -506,7 +510,7 @@ label{color:#b4bac5}
       <h2>What happens without you</h2>
       <div class="stack">
         <div class="step"><b>1</b><span>With Autopilot on, it looks at YouTube on your schedule and picks the video with the most views per day for your topic.</span></div>
-        <div class="step"><b>2</b><span>It writes and voices its own take, makes the title, captions, description and tags, and renders the video on this device.</span></div>
+        <div class="step"><b>2</b><span>It writes a hook and a story and makes a fully animated clip with the video engine, then the title, description and tags — no voice reading over a title card.</span></div>
         <div class="step"><b>3</b><span>Everything waits above. Press <b>APPROVE</b> — that is the only tap, and nothing posts without it.</span></div>
         <div class="step"><b>4</b><span>At its slot it uploads by itself from the copy kept on this phone. If the tab was closed, it posts on the next open.</span></div>
       </div>
@@ -1697,6 +1701,97 @@ label{color:#b4bac5}
     }
   }
 
+  // The video engine: a fully animated clip from a prompt. The key stays in this
+  // browser only, never in a backup or in the app itself.
+  const VIDEO_KEY = 'clipforge.video.key';
+
+  function videoKeyGet() {
+    try { return String(localStorage.getItem(VIDEO_KEY) || '').trim(); } catch (err) { return ''; }
+  }
+
+  function videoKeySet(value) {
+    try { localStorage.setItem(VIDEO_KEY, String(value || '').trim()); return true; } catch (err) { return false; }
+  }
+
+  function autoPrompt(best, ch) {
+    const clean = String(best.title || '').replace(/\s*[|–—].*$/, '').trim();
+    const topic = (ch.auto.topic || '').trim();
+    const hook = clean || topic || 'the moment everyone replays';
+    return [
+      'Vertical 9:16 cinematic short, ' + ch.length + ' seconds, no on-screen text.',
+      'The hook lands in the first second: ' + hook + '.',
+      'Fast punchy cuts, dramatic camera moves, strong contrast and one clear subject.',
+      'A story that starts on the hook and ends on a beat people want to replay.',
+      topic ? 'The topic: ' + topic + '.' : '',
+    ].filter(Boolean).join(' ');
+  }
+
+  async function videoGenerate(prompt, onStatus) {
+    const key = videoKeyGet();
+    if (!key) throw new Error('add the video engine key first');
+    const say = text => { if (typeof onStatus === 'function') onStatus(text); };
+    const head = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key };
+    const startRes = await fetch('https://api.pixverse.ai/v1/video/text/generate', {
+      method: 'POST',
+      headers: head,
+      body: JSON.stringify({ prompt, aspect_ratio: '9:16', duration: 5, model: 'pixverse-v4.5' }),
+    });
+    const start = await startRes.json().catch(() => ({}));
+    if (!startRes.ok) throw new Error((start && (start.error || start.message)) || ('the video engine responded ' + startRes.status));
+    const startBody = (start && start.data) || start || {};
+    const id = startBody.video_id || startBody.id || start.video_id || start.id || '';
+    if (!id) throw new Error('the video engine did not return a video id');
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 5000));
+      say('The engine is animating it — check ' + (i + 1) + ' of up to 60…');
+      const res = await fetch('https://api.pixverse.ai/v1/video/result/' + encodeURIComponent(id), { headers: { Authorization: 'Bearer ' + key } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((data && (data.error || data.message)) || ('the video engine responded ' + res.status));
+      const body = (data && data.data) || data || {};
+      const state = String(body.status || body.state || '').toLowerCase();
+      if (state === 'failed' || state === 'error') throw new Error('the engine could not make that clip');
+      const url = body.video_url || body.url || (body.video && body.video.url) || '';
+      if (url && (state === 'completed' || state === 'succeeded' || state === 'success' || !state)) {
+        let blob = null;
+        try {
+          const file = await fetch(url, { mode: 'cors' });
+          if (file.ok) blob = await file.blob();
+        } catch (err) { /* the engine's link is shown instead */ }
+        return { url, blob };
+      }
+    }
+    throw new Error('the engine took too long — try again');
+  }
+
+  // The media: the video engine when its key is set (a fully animated clip), or
+  // the AI-voice title cards when it is not.
+  async function autoMakeMedia(item, best, lines, ch) {
+    if (videoKeyGet()) {
+      autoSay('Writing the hook and the story…');
+      const prompt = autoPrompt(best, ch);
+      autoSay('Asking the video engine for a fully animated clip — this takes a few minutes…');
+      const generated = await videoGenerate(prompt, text => autoSay(text));
+      const stored = generated.blob ? await clipSave(item.id, generated.blob) : false;
+      item.video = { engine: 'pixverse', prompt, url: generated.url, bytes: generated.blob ? generated.blob.size : 0, madeAt: nowIso(), stored };
+      return { url: generated.blob ? URL.createObjectURL(generated.blob) : generated.url, blob: generated.blob };
+    }
+    autoSay('Making the AI voice — the first video downloads the voice once…');
+    const lib = await loadAi();
+    if (!lib) throw new Error('the AI voice could not load — open the hosted link with a network');
+    const voiceId = aiVoiceId();
+    const wavs = [];
+    for (let i = 0; i < lines.length; i++) {
+      autoSay('Writing the AI voice ' + (i + 1) + ' of ' + lines.length + '…');
+      wavs.push(await lib.predict({ text: lines[i], voiceId }, p => {
+        if (p && p.total) autoSay('Downloading the voice model once — ' + Math.round((p.loaded / p.total) * 100) + '%.');
+      }));
+    }
+    autoSay('Rendering the video — keep this screen open…');
+    const made = await aiRecord(item, wavs);
+    item.aiClip = { voiceId, bytes: made.blob.size, madeAt: nowIso(), stored: await clipSave(item.id, made.blob) };
+    return { url: made.url, blob: made.blob };
+  }
+
   async function autoRun() {
     const ch = state.channel;
     const auto = ch.auto;
@@ -1760,22 +1855,9 @@ label{color:#b4bac5}
       save();
       render();
 
-      autoSay('Making the AI voice — the first video downloads the voice once…');
-      const lib = await loadAi();
-      if (!lib) throw new Error('the AI voice could not load — open the hosted link with a network');
-      const voiceId = aiVoiceId();
-      const wavs = [];
-      for (let i = 0; i < lines.length; i++) {
-        autoSay('Writing the AI voice ' + (i + 1) + ' of ' + lines.length + '…');
-        wavs.push(await lib.predict({ text: lines[i], voiceId }, p => {
-          if (p && p.total) autoSay('Downloading the voice model once — ' + Math.round((p.loaded / p.total) * 100) + '%.');
-        }));
-      }
-      autoSay('Rendering the video — keep this screen open…');
-      const made = await aiRecord(item, wavs);
-      if (autoPreview && autoPreview.url) URL.revokeObjectURL(autoPreview.url);
-      autoPreview = { id: item.id, url: made.url, blob: made.blob };
-      item.aiClip = { voiceId, bytes: made.blob.size, madeAt: nowIso(), stored: await clipSave(item.id, made.blob) };
+      const media = await autoMakeMedia(item, best, lines, ch);
+      if (autoPreview && autoPreview.url && autoPreview.url.indexOf('blob:') === 0) URL.revokeObjectURL(autoPreview.url);
+      autoPreview = { id: item.id, url: media.url, blob: media.blob };
       save();
       render();
       autoSay('Ready — “' + truncate(item.title, 44) + '” is waiting for your OK above. Nothing posts until you approve it.');
@@ -1811,6 +1893,8 @@ label{color:#b4bac5}
     if (topicField && document.activeElement !== topicField) topicField.value = auto.topic || '';
     const every = $('#autoEvery');
     if (every && document.activeElement !== every) every.value = String(auto.everyHours);
+    const keyField = $('#videoKey');
+    if (keyField && document.activeElement !== keyField) keyField.placeholder = videoKeyGet() ? 'A key is saved on this device — paste another to replace it' : 'PixVerse API key';
     const status = $('#autoStatus');
     if (status) {
       const text = auto.busy ? (auto.status || 'The AI is working…') : (auto.status || '');
@@ -1823,7 +1907,7 @@ label{color:#b4bac5}
     if (autoPreview && autoPreview.url) {
       const item = byId(autoPreview.id);
       const approved = item && item.status !== 'review' && item.status !== 'held';
-      parts.push(`<div style="margin-top:12px"><div class="tag">BEFORE IT POSTS</div><h2>${esc(item ? item.title : 'The AI video')}</h2><p class="sub">${esc(!item ? 'The AI made this video.' : item.status === 'published' ? 'Posted — open it on your channel.' : approved ? 'Approved — it posts by itself at its slot.' : 'Watch it, then press APPROVE — that is the only tap.')}</p><video controls playsinline preload="metadata" src="${esc(autoPreview.url)}" style="width:100%;border-radius:10px;background:#0b0e13"></video><div class="actions">${item && item.status === 'review' ? `<button class="go" type="button" data-act="approve" data-id="${esc(autoPreview.id)}">APPROVE — POST IT AT ITS SLOT</button>` : ''}<a class="chip" href="${esc(autoPreview.url)}" download="clipforge-${esc(autoPreview.id)}.webm">SAVE THE VIDEO</a></div></div>`);
+      parts.push(`<div style="margin-top:12px"><div class="tag">BEFORE IT POSTS</div><h2>${esc(item ? item.title : 'The AI video')}</h2><p class="sub">${esc(!item ? 'The AI made this video.' : item.status === 'published' ? 'Posted — open it on your channel.' : approved ? 'Approved — it posts by itself at its slot.' : 'Watch it, then press APPROVE — that is the only tap.')}</p>${item && item.video && item.video.stored === false ? '<p class="note">The engine gave a link but not a downloadable file, so this one will wait for you to add it before it posts.</p>' : ''}<video controls playsinline preload="metadata" src="${esc(autoPreview.url)}" style="width:100%;border-radius:10px;background:#0b0e13"></video><div class="actions">${item && item.status === 'review' ? `<button class="go" type="button" data-act="approve" data-id="${esc(autoPreview.id)}">APPROVE — POST IT AT ITS SLOT</button>` : ''}<a class="chip" href="${esc(autoPreview.url)}" download="clipforge-${esc(autoPreview.id)}.webm">SAVE THE VIDEO</a></div></div>`);
     }
     const pick = auto.pick;
     if (!pick) {
@@ -5034,6 +5118,19 @@ label{color:#b4bac5}
       return;
     }
     if (act === 'auto-now') { autoRun(); return; }
+    if (act === 'video-key') {
+      const field = $('#videoKey');
+      const value = ((field && field.value) || '').trim();
+      if (!value) { toast('Paste the video engine key first.'); return; }
+      if (videoKeySet(value)) {
+        if (field) field.value = '';
+        toast('Video engine saved — the AI will make animated clips with it.');
+      } else {
+        toast('This browser did not save the key.');
+      }
+      render();
+      return;
+    }
 
     const item = byId(id);
     if (!item) return;
