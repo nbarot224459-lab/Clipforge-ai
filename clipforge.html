@@ -3454,13 +3454,15 @@ label{color:#b4bac5}
     personal: {
       label: 'client_user_mismatch — wrong Google Account',
       title: 'A Personal mode app only answers the account that created it',
-      plain: 'This client ID belongs to a Personal mode app, and Google only lets the Google Account that created it use it. Any other account gets client_user_mismatch before the consent screen.',
+      plain: 'This client ID belongs to a Personal mode app, and Google only lets the Google Account that created it use it. Any other account gets client_user_mismatch before the consent screen — most often because the app was created with the Gmail that holds the website while the YouTube channel lives on a different Gmail.',
       steps: [
-        'Connect again and pick the Google Account that created the Personal mode app — the one you were signed in with on the Personal mode page.',
-        'If that account is not on this phone, add it first: Chrome → your profile picture → <b>Add account</b>, then press <b>CONNECT</b> again.',
-        'If you meant a different account, create the Personal mode app with that account instead and paste its client ID here.',
+        'The app must be created with the Gmail that owns the YouTube channel — not the Gmail the website was made with. In Chrome, switch to that channel’s Gmail first (profile picture → <b>Switch account</b>).',
+        'Open the <a href="https://console.cloud.google.com/auth/overview/personal" target="_blank" rel="noopener">Personal mode page</a> while signed in with that Gmail and create a fresh app there — Personal mode only ever answers its creator, so a client made by the other Gmail can never post to this channel.',
+        'In that new project enable <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>, add this exact redirect URI to its Web client, and keep using this same address:',
+        '{uri}',
+        'Paste that new client ID here and press <b>CONNECT</b> while still signed in with the channel’s Gmail.',
       ],
-      note: '',
+      note: 'The channel stays the one on that Gmail — Clipforge can only post to a channel owned by the account that created the Google Cloud app.',
       link: 'https://console.cloud.google.com/auth/overview/personal',
     },
     scope: {
@@ -4090,11 +4092,12 @@ label{color:#b4bac5}
     box.innerHTML = errHtml + memory + `<p class="sub">${yt.clientId ? 'One tap authorises this browser to upload to your own channel. Nothing goes anywhere except YouTube.' : 'This takes about three minutes, once. A browser can only upload to your channel with its own Google OAuth client — that is the part that replaces a server.'}</p>
       ${yt.clientId ? '' : `<p class="note">Google now blocks new YouTube permissions for “External” Google Cloud apps — even with your Gmail added under <b>Test users</b>. For an app only you use, use <b>Personal mode</b>: one page creates the project and the client, with no review and no “unverified app” screen.</p>
       <ol class="yt-steps">
+        <li><b>Sign in first with the Gmail that owns the YouTube channel</b> you want to post to — a Personal mode app only ever answers the account that created it, and that account has to be the channel’s. If your website is on one Gmail and the channel on another, use the channel’s.</li>
         <li>Open the <a href="https://console.cloud.google.com/auth/overview/personal" target="_blank" rel="noopener">Personal mode page</a> and press <b>Continue</b> — it makes a new project named <b>personal-mode-app</b>. (An existing External project cannot be switched to Personal mode, so this new project is expected.)</li>
         <li>In that new project enable <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li>
         <li>Back on the Personal mode page: Application type → <b>Web application</b> → add this exact redirect URI:<br><code>${esc(uri || 'open the hosted link to get one')}</code>${uri ? ' <button type="button" class="ghost small" data-act="yt-copy-uri">COPY</button>' : ''}</li>
         <li>Press <b>Create</b> — it shows the client ID. Copy it.</li>
-        <li>Paste it below and press <b>CONNECT</b> signed in with the same Google Account that created it (Personal mode only answers its creator).</li>
+        <li>Paste it below and press <b>CONNECT</b> while still signed in with that same Gmail, and pick it on Google’s account chooser — any other account is refused by Personal mode.</li>
       </ol>`}
       <label for="ytClientId">OAuth client ID</label>
       <input id="ytClientId" value="${esc(yt.clientId || '')}" placeholder="1234567890-abc123.apps.googleusercontent.com" autocomplete="off" spellcheck="false">
