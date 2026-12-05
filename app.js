@@ -156,6 +156,7 @@
         publish: '',
         yt: ytDefaults(),
         live: liveDefaults(),
+        auto: autoDefaults(),
         running: true,
       },
       items: [],
@@ -193,6 +194,15 @@
     ch.live.moments = Math.max(0, Number(ch.live.moments) || 0);
     if (typeof ch.live.startedAt !== 'string') ch.live.startedAt = '';
     if (!['auto', 'review', 'draft'].includes(ch.autonomy)) ch.autonomy = 'auto';
+    ch.auto = Object.assign(autoDefaults(), ch.auto && typeof ch.auto === 'object' ? ch.auto : {});
+    ch.auto.on = Boolean(ch.auto.on);
+    if (typeof ch.auto.topic !== 'string') ch.auto.topic = '';
+    ch.auto.everyHours = clamp(Number(ch.auto.everyHours) || 6, 1, 72);
+    ch.auto.lastAt = Number(ch.auto.lastAt) || 0;
+    ch.auto.used = Array.isArray(ch.auto.used) ? ch.auto.used.filter(Boolean).slice(-40) : [];
+    ch.auto.busy = false;
+    if (typeof ch.auto.status !== 'string') ch.auto.status = '';
+    if (!ch.auto.pick || typeof ch.auto.pick !== 'object' || !ch.auto.pick.videoId) ch.auto.pick = null;
 
     const items = Array.isArray(raw.items) ? raw.items.filter(i => i && i.id && i.source) : [];
     items.forEach(i => {
@@ -759,6 +769,16 @@
     const endpoint = state.channel.publish.trim();
 
     if (!endpoint) {
+      // No publisher endpoint: post it here when the app made this video itself.
+      const stored = ytConnected() ? await clipLoad(item.id) : null;
+      if (stored) {
+        item.dispatching = false;
+        log('publish', item.id, `“${truncate(item.title, 50)}” is posting itself — the app made this video on this device.`);
+        save();
+        await uploadClip(new File([stored], 'clipforge-' + item.id + '.webm', { type: 'video/webm' }), item);
+        if (item.status === 'published') clipDrop(item.id);
+        return;
+      }
       item.status = 'ready';
       item.dispatching = false;
       log('ready', item.id, ytConnected()
@@ -803,10 +823,328 @@
     }
   }
 
+  /* ------------------------------------------------------------------ *
+   *  AI producer — looks at YouTube, picks one, makes its own take
+   * ------------------------------------------------------------------ */
+
+  // Rendered videos live on this device, so a scheduled post can still upload
+  // them after the page was closed and opened again.
+  const CLIP_STORE = 'clipforge.clips';
+  let autoPreview = null;
+
+  function clipStore() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) { reject(new Error('This browser cannot keep a rendered video.')); return; }
+      const req = indexedDB.open(CLIP_STORE, 1);
+      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('videos')) req.result.createObjectStore('videos'); };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('This browser cannot keep a rendered video.'));
+    });
+  }
+
+  async function clipSave(id, blob) {
+    try {
+      const db = await clipStore();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('videos', 'readwrite');
+        tx.objectStore('videos').put(blob, id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  async function clipLoad(id) {
+    try {
+      const db = await clipStore();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction('videos', 'readonly');
+        const req = tx.objectStore('videos').get(id);
+        req.onsuccess = () => resolve(req.result instanceof Blob ? req.result : null);
+        req.onerror = () => reject(req.error);
+      });
+    } catch (err) {
+      return null;
+    }
+  }
+
+  async function clipDrop(id) {
+    try {
+      const db = await clipStore();
+      const tx = db.transaction('videos', 'readwrite');
+      tx.objectStore('videos').delete(id);
+    } catch (err) { /* nothing was stored */ }
+  }
+
+  async function ytApi(path, params) {
+    const token = await ytToken();
+    if (!token) return null;
+    const url = new URL('https://www.googleapis.com/youtube/v3/' + path);
+    Object.keys(params || {}).forEach(key => {
+      if (params[key] !== '' && params[key] != null) url.searchParams.set(key, params[key]);
+    });
+    const res = await fetch(url.toString(), { headers: { Authorization: 'Bearer ' + token } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((data.error && data.error.message) || ('YouTube responded ' + res.status));
+    return data;
+  }
+
+  function fmtCount(n) {
+    const v = Number(n) || 0;
+    if (v >= 1000000) return (v / 1000000).toFixed(1) + 'M';
+    if (v >= 10000) return Math.round(v / 1000) + 'K';
+    if (v >= 1000) return (v / 1000).toFixed(1) + 'K';
+    return String(v);
+  }
+
+  function autoTopic() {
+    const ch = state.channel;
+    const typed = (ch.auto.topic || '').trim();
+    if (typed) return typed;
+    return (ch.handle || '').replace(/^@/, '') || ch.name || 'youtube';
+  }
+
+  async function autoFindVideo() {
+    const ch = state.channel;
+    const topic = autoTopic();
+    const since = new Date(Date.now() - 45 * 86400000).toISOString();
+    const candidates = [];
+    const seen = [];
+    const add = c => { if (!c.videoId || seen.includes(c.videoId)) return; seen.push(c.videoId); candidates.push(c); };
+
+    // Look across YouTube for what the topic is doing right now.
+    const found = await ytApi('search', {
+      part: 'snippet', type: 'video', maxResults: 15, order: 'viewCount', videoDuration: 'medium',
+      publishedAfter: since, q: topic,
+    });
+    ((found && found.items) || []).forEach(it => {
+      const id = it.id && it.id.videoId ? it.id.videoId : '';
+      const snip = it.snippet || {};
+      const thumbs = snip.thumbnails || {};
+      add({ videoId: id, title: snip.title || '', channel: snip.channelTitle || '', thumbnail: (thumbs.high || thumbs.medium || {}).url || '' });
+    });
+
+    // Nothing on that topic: use the channel's own latest uploads instead.
+    if (!candidates.length) {
+      const mine = await ytApi('channels', { part: 'snippet,contentDetails', mine: 'true' });
+      const own = (mine && mine.items && mine.items[0]) || null;
+      const uploads = own && own.contentDetails && own.contentDetails.relatedPlaylists ? own.contentDetails.relatedPlaylists.uploads : '';
+      if (uploads) {
+        const list = await ytApi('playlistItems', { part: 'snippet,contentDetails', playlistId: uploads, maxResults: 12 });
+        ((list && list.items) || []).forEach(it => {
+          const snip = it.snippet || {};
+          const thumbs = snip.thumbnails || {};
+          add({ videoId: (it.contentDetails && it.contentDetails.videoId) || '', title: snip.title || '', channel: snip.channelTitle || '', thumbnail: (thumbs.high || thumbs.medium || {}).url || '' });
+        });
+      }
+    }
+    if (!candidates.length) throw new Error('YouTube returned no videos for “' + topic + '”.');
+
+    // One request for the real durations, views and dates.
+    const details = await ytApi('videos', { part: 'snippet,contentDetails,statistics', id: candidates.map(c => c.videoId).join(',') });
+    const byKey = {};
+    ((details && details.items) || []).forEach(v => {
+      const snip = v.snippet || {};
+      byKey[v.id] = {
+        durationSec: parseDuration(v.contentDetails && v.contentDetails.duration),
+        views: Number(v.statistics && v.statistics.viewCount) || 0,
+        publishedAt: snip.publishedAt || '',
+        title: snip.title || '',
+        channel: snip.channelTitle || '',
+      };
+    });
+
+    const used = (ch.auto.used || []).slice(-40);
+    const now = Date.now();
+    const ranked = candidates.map(c => {
+      const d = byKey[c.videoId] || {};
+      const days = d.publishedAt ? Math.max(1, (now - new Date(d.publishedAt).getTime()) / 86400000) : 30;
+      const perDay = (d.views || 0) / days;
+      const lengthBonus = d.durationSec >= 60 && d.durationSec <= 3600 ? 1.35 : 1;
+      return Object.assign({}, c, d, {
+        viewsPerDay: Math.round(perDay),
+        wasUsed: used.includes(c.videoId),
+        rank: perDay * lengthBonus * (used.includes(c.videoId) ? 0.15 : 1),
+      });
+    });
+    ranked.sort((a, b) => b.rank - a.rank);
+    const useful = ranked.filter(c => !c.durationSec || c.durationSec >= 45);
+    const best = useful[0] || ranked[0];
+    if (!best) throw new Error('YouTube returned no videos to work with.');
+    const views = best.views ? fmtCount(best.views) : '0';
+    best.reason = 'The AI looked at ' + useful.length + ' videos on YouTube for “' + topic + '” and picked the one with the most views per day — ' + views + ' views' + (best.wasUsed ? ', which it had skipped before' : '') + '.';
+    return { topic, best, all: useful.slice(0, 8) };
+  }
+
+  function autoScript(pick, ch) {
+    const title = String(pick.title || '').replace(/\s*[|–—].*$/, '').trim();
+    const days = pick.publishedAt ? Math.max(1, Math.round((Date.now() - new Date(pick.publishedAt).getTime()) / 86400000)) : 0;
+    return [
+      (pick.channel || 'A channel') + ' just posted the moment everyone is replaying.',
+      (title ? '“' + truncate(title, 90) + '” ' : 'It ') + 'is the whole trick: open on the thing that happens, never on an intro.',
+      (days ? 'It is ' + days + ' day' + (days === 1 ? '' : 's') + ' old and already at ' + fmtCount(pick.views || 0) + ' views.' : 'It is already at ' + fmtCount(pick.views || 0) + ' views.'),
+      'The first second shows the stakes. Nothing is teased for later, and no one says “welcome back”.',
+      'If you want the same result, do that: open on the moment, say what is at stake, then let it play.',
+      'That is the whole take — ' + ch.length + ' seconds, no filler.',
+    ].slice(0, 6);
+  }
+
+  function autoSay(text) {
+    state.channel.auto.status = text || '';
+    const status = $('#autoStatus');
+    if (status) {
+      status.classList.add('show');
+      status.textContent = text || '';
+    }
+  }
+
+  async function autoRun() {
+    const ch = state.channel;
+    const auto = ch.auto;
+    if (auto.busy) { autoSay('The AI is already making one — wait for it to finish.'); return; }
+    if (!ytConnected()) {
+      autoSay('Connect your YouTube channel in Settings first — the AI looks at YouTube with it.');
+      return;
+    }
+    auto.busy = true;
+    auto.lastAt = Date.now();
+    save();
+    render();
+    try {
+      autoSay('The AI is looking at YouTube for “' + autoTopic() + '”…');
+      const found = await autoFindVideo();
+      const best = found.best;
+      auto.pick = {
+        at: nowIso(), topic: found.topic, videoId: best.videoId, title: best.title || 'A video on YouTube',
+        channel: best.channel || '', views: best.views || 0, durationSec: best.durationSec || 0,
+        thumbnail: best.thumbnail || '', reason: best.reason || '',
+      };
+      save();
+      render();
+      autoSay('It picked “' + truncate(best.title || 'a video', 46) + '”. Writing the take…');
+
+      const lines = autoScript(best, ch);
+      const item = {
+        id: uid(), kind: 'clip', idea: true, ideaText: best.title || found.topic, original: true, autoPicked: true,
+        createdAt: nowIso(),
+        source: {
+          url: 'https://www.youtube.com/watch?v=' + best.videoId, videoId: best.videoId,
+          title: best.title || 'YouTube video', channel: best.channel || 'YouTube',
+          thumbnail: best.thumbnail || ('https://i.ytimg.com/vi/' + best.videoId + '/hqdefault.jpg'),
+          views: best.views || 0, durationSec: best.durationSec || 0,
+        },
+        start: 0, end: 0, style: ch.style, format: ch.format, targetLen: ch.length,
+        hasTranscript: false, segments: [], score: 84, confidence: 0.82,
+        hook: lines[0], title: ideaTitle(lines[0]), description: '', tags: [],
+        status: 'review', scheduledAt: '', publishedAt: '', attempts: 0, lastError: '',
+        commentary: {
+          spoken: lines,
+          captions: [truncate(ideaTitle(lines[0]), 42).toUpperCase(), 'A MOMENT FROM YOUTUBE', 'AI VOICE · MADE WITH CLIPFORGE'],
+        },
+        decision: { verdict: 'review', reasons: [], at: nowIso() },
+      };
+      state.items.unshift(item);
+      editIdeaItem(item);
+      item.status = 'review';
+      item.scheduledAt = '';
+      item.decision.verdict = 'review';
+      item.decision.reasons.unshift(best.reason || 'The AI picked this on YouTube.');
+      item.decision.reasons.push('Nothing posts until you press APPROVE — then it posts by itself at its slot.');
+      auto.used = auto.used.concat([best.videoId]).slice(-40);
+      save();
+      render();
+
+      autoSay('Making the AI voice — the first video downloads the voice once…');
+      const lib = await loadAi();
+      if (!lib) throw new Error('the AI voice could not load — open the hosted link with a network');
+      const voiceId = aiVoiceId();
+      const wavs = [];
+      for (let i = 0; i < lines.length; i++) {
+        autoSay('Writing the AI voice ' + (i + 1) + ' of ' + lines.length + '…');
+        wavs.push(await lib.predict({ text: lines[i], voiceId }, p => {
+          if (p && p.total) autoSay('Downloading the voice model once — ' + Math.round((p.loaded / p.total) * 100) + '%.');
+        }));
+      }
+      autoSay('Rendering the video — keep this screen open…');
+      const made = await aiRecord(item, wavs);
+      if (autoPreview && autoPreview.url) URL.revokeObjectURL(autoPreview.url);
+      autoPreview = { id: item.id, url: made.url, blob: made.blob };
+      item.aiClip = { voiceId, bytes: made.blob.size, madeAt: nowIso(), stored: await clipSave(item.id, made.blob) };
+      save();
+      render();
+      autoSay('Ready — “' + truncate(item.title, 44) + '” is waiting for your OK above. Nothing posts until you approve it.');
+      toast('The AI made a video — approve it to post.');
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      autoSay('The AI could not finish: ' + msg);
+      log('failed', '', 'AI producer: ' + msg);
+      auto.lastAt = Date.now() - auto.everyHours * 3600000 + 10 * 60000;
+    } finally {
+      auto.busy = false;
+      save();
+      render();
+    }
+  }
+
+  function autoTick() {
+    const ch = state.channel;
+    const auto = ch.auto;
+    if (!auto || !auto.on || auto.busy) return;
+    if (!ch.running || !ytConnected()) return;
+    const due = !auto.lastAt || Date.now() - auto.lastAt >= auto.everyHours * 3600000;
+    if (!due) return;
+    autoRun();
+  }
+
+  function renderAuto() {
+    const auto = state.channel.auto;
+    if (!auto) return;
+    const toggle = $('#autoToggle');
+    if (toggle) toggle.textContent = auto.on ? 'AI PRODUCER ON — TURN IT OFF' : 'TURN THE AI PRODUCER ON';
+    const topicField = $('#autoTopic');
+    if (topicField && document.activeElement !== topicField) topicField.value = auto.topic || '';
+    const every = $('#autoEvery');
+    if (every && document.activeElement !== every) every.value = String(auto.everyHours);
+    const status = $('#autoStatus');
+    if (status) {
+      const text = auto.busy ? (auto.status || 'The AI is working…') : (auto.status || '');
+      status.classList.toggle('show', Boolean(text));
+      status.textContent = text;
+    }
+    const box = $('#autoPick');
+    if (!box) return;
+    const parts = [];
+    if (autoPreview && autoPreview.url) {
+      const item = byId(autoPreview.id);
+      const approved = item && item.status !== 'review' && item.status !== 'held';
+      parts.push(`<div class="panel" style="margin-top:12px"><div class="tag">BEFORE IT POSTS</div><h2>${esc(item ? item.title : 'The AI video')}</h2><p class="sub">${esc(!item ? 'The AI made this video.' : item.status === 'published' ? 'Posted — open it on your channel.' : approved ? 'Approved — it posts by itself at its slot.' : 'Watch it, then press APPROVE — that is the only tap.')}</p><video controls playsinline preload="metadata" src="${esc(autoPreview.url)}" style="width:100%;border-radius:10px;background:#0b0e13"></video><div class="actions">${item && item.status === 'review' ? `<button class="go" type="button" data-act="approve" data-id="${esc(autoPreview.id)}">APPROVE — POST IT AT ITS SLOT</button>` : ''}<a class="chip" href="${esc(autoPreview.url)}" download="clipforge-${esc(autoPreview.id)}.webm">SAVE THE VIDEO</a></div></div>`);
+    }
+    const pick = auto.pick;
+    if (!pick) {
+      parts.push('<p class="note">No pick yet — press MAKE ONE NOW, or turn the AI producer on and let it make one by itself.</p>');
+    } else {
+      parts.push(`<article class="item">
+        <div class="thumb"><img src="${esc(pick.thumbnail || '')}" alt="" loading="lazy" onerror="this.remove()"><span class="len">${esc(fmtLen(pick.durationSec || 0))}</span></div>
+        <div>
+          <div class="item-top"><span class="status-chip s-review">AI PICK</span><span class="muted">${esc(fmtDay(pick.at))} · ${esc(fmtClock(pick.at))}</span></div>
+          <h3>${esc(pick.title || 'A video on YouTube')}</h3>
+          <p class="muted">${esc(pick.channel || '')} · ${esc(fmtCount(pick.views || 0))} views · “${esc(pick.topic || '')}”</p>
+          <ul class="reasons"><li>${esc(pick.reason || '')}</li></ul>
+          <div class="actions"><a class="chip" href="${esc('https://www.youtube.com/watch?v=' + pick.videoId)}" target="_blank" rel="noopener">OPEN IT ON YOUTUBE ↗</a></div>
+        </div>
+      </article>`);
+    }
+    box.innerHTML = parts.join('');
+  }
+
   let ticking = false;
   function tick() {
     updateCountdowns();
     liveTick();
+    autoTick();
     if (ticking || !state.channel.running) return;
     const due = state.items.filter(i => i.status === 'scheduled' && i.scheduledAt && new Date(i.scheduledAt).getTime() <= Date.now());
     if (!due.length) return;
@@ -2280,7 +2618,7 @@
   }
 
   function renderActive() {
-    if (view === 'autopilot') { renderBrain(); renderLive(); renderIdeaPanel(); renderQuality(); renderRunResults(); }
+    if (view === 'autopilot') { renderBrain(); renderLive(); renderAuto(); renderIdeaPanel(); renderQuality(); renderRunResults(); }
     else if (view === 'editor') { renderEditor(); renderAiPanel(); renderQuality(); }
     else if (view === 'schedule') renderSchedule();
     else if (view === 'library') renderLibrary();
@@ -2350,6 +2688,7 @@
       ['Live pilot', ch.live && ch.live.startedAt ? 'Watching ' + (ch.live.title || 'a stream') : 'Not watching'],
       ['Watching for moments', ch.live && ch.live.watch ? (ytState().accessToken ? 'On' : 'Needs YouTube') : 'Off'],
       ['Live clips', ch.live && ch.live.original !== false ? 'Original commentary' : 'Raw cuts'],
+      ['AI producer', ch.auto && ch.auto.on ? 'On — one every ' + ch.auto.everyHours + ' h' : 'Off'],
       ['Upload endpoint', ch.publish ? 'Set' : 'Not set'],
     ];
     $('#brainSummary').innerHTML = rows.map(r => `<div class="kv"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('');
@@ -2394,7 +2733,7 @@
     return `<article class="item">
       <div class="thumb">${img}<span class="len">${fmtLen(item.end - item.start)}</span></div>
       <div>
-        <div class="item-top">${statusChip(item.status)}<span class="muted">${when}</span>${item.live ? '<span class="chip live-chip">LIVE CUT</span>' : ''}${item.original ? '<span class="chip solid">AI TAKE</span>' : ''}${item.kind === 'script' ? '<span class="chip solid">SCRIPT</span>' : ''}</div>
+        <div class="item-top">${statusChip(item.status)}<span class="muted">${when}</span>${item.live ? '<span class="chip live-chip">LIVE CUT</span>' : ''}${item.original ? '<span class="chip solid">AI TAKE</span>' : ''}${item.autoPicked ? '<span class="chip solid">AI PICKED</span>' : ''}${item.kind === 'script' ? '<span class="chip solid">SCRIPT</span>' : ''}</div>
         <h3>${esc(item.title)}</h3>
         <p class="muted">${esc(truncate(item.hook, 120))}</p>
         <div class="score"><span style="width:${Math.round(item.score)}%"></span></div>
@@ -2647,6 +2986,12 @@
 
   function ytDefaults() {
     return { clientId: '', clientSecret: '', redirect: '', accessToken: '', refreshToken: '', expiresAt: 0, id: '', title: '', avatar: '', connectedAt: '', lastOkAt: '', lastError: null };
+  }
+
+  // The AI producer: it looks at YouTube, picks one video, writes and voices its own
+  // take, renders it, and waits for one OK before posting it at its slot.
+  function autoDefaults() {
+    return { on: false, topic: '', everyHours: 6, lastAt: 0, used: [], busy: false, status: '', pick: null };
   }
 
   // The live pilot: the one stream being watched, the clock that cuts from it and how
@@ -3976,6 +4321,16 @@
       return;
     }
 
+    if (act === 'auto-toggle') {
+      const auto = state.channel.auto;
+      auto.on = !auto.on;
+      save();
+      render();
+      toast(auto.on ? 'The AI producer is on — it makes one and waits for your OK.' : 'The AI producer is off.');
+      return;
+    }
+    if (act === 'auto-now') { autoRun(); return; }
+
     const item = byId(id);
     if (!item) return;
 
@@ -4018,6 +4373,17 @@
       const file = e.target.files && e.target.files[0];
       if (file) importBackup(file);
       e.target.value = '';
+      return;
+    }
+    if (e.target.id === 'autoTopic') {
+      state.channel.auto.topic = String(e.target.value || '').trim();
+      save();
+      return;
+    }
+    if (e.target.id === 'autoEvery') {
+      state.channel.auto.everyHours = clamp(Number(e.target.value) || 6, 1, 72);
+      save();
+      renderAuto();
       return;
     }
     if (e.target.id === 'liveAuto') {

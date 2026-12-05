@@ -134,6 +134,25 @@
 
     <div id="runResults"></div>
 
+    <div class="panel" id="autoPanel">
+      <div class="tag">AI PRODUCER · AUTOMATIC</div>
+      <h2>The AI picks what to post</h2>
+      <p class="sub">It looks at YouTube with your channel, picks the video people are watching most, writes and voices its own take, makes the title, captions and tags, and shows it right here. <b>Nothing posts until you press APPROVE</b> — after that it uploads by itself at its slot, with no file to pick.</p>
+      <div class="actions"><button class="primary" id="autoToggle" type="button" data-act="auto-toggle">TURN THE AI PRODUCER ON</button><button class="ghost" type="button" data-act="auto-now">MAKE ONE NOW</button></div>
+      <label for="autoTopic">Topic to watch on YouTube <span class="hint">optional · empty means your channel</span></label>
+      <input id="autoTopic" placeholder="speedruns, games, highlights…" autocomplete="off">
+      <label for="autoEvery">How often the AI makes one</label>
+      <select id="autoEvery">
+        <option value="2">Every 2 hours</option>
+        <option value="6">Every 6 hours</option>
+        <option value="12">Every 12 hours</option>
+        <option value="24">Once a day</option>
+      </select>
+      <div class="result" id="autoStatus"></div>
+      <div id="autoPick"></div>
+      <p class="note">Needs Autopilot on and your YouTube channel connected — the AI reads YouTube with that connection. The AI voice downloads once, so the first video takes a while. Keep this tab open and it posts at the slot without another tap.</p>
+    </div>
+
     <div class="panel" id="ideaPanel">
       <div class="tag">MAKE A VIDEO FROM AN IDEA</div>
       <h2>Type an idea, get the video</h2>
