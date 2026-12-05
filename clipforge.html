@@ -1780,6 +1780,17 @@ label{color:#b4bac5}
   }
 
   const AI_VOICE = 'en_US-hfc_female-medium';
+  // Only the voices worth hearing: the clearest English ones, best first.
+  // Anything else the voice engine offers is left out of the picker.
+  const AI_VOICE_BEST = [
+    'en_US-hfc_female-medium',
+    'en_US-hfc_male-medium',
+    'en_US-amy-medium',
+    'en_US-lessac-high',
+    'en_US-ryan-high',
+    'en_GB-jenny_dioco-medium',
+    'en_GB-alan-medium',
+  ];
   const AI_MODULE = 'https://cdn.jsdelivr.net/npm/@diffusionstudio/vits-web@1/+esm';
   let aiLib = null;
   let aiLibTried = false;
@@ -1971,7 +1982,8 @@ label{color:#b4bac5}
       const all = (Array.isArray(list) ? list : Object.values(list)).filter(v => v && v.key);
       const english = all.filter(v => /^en_/.test(v.key));
       const good = english.filter(v => /(medium|high)/.test(v.key));
-      aiVoices = (good.length ? good : english.length ? english : all).slice(0, 40);
+      const best = AI_VOICE_BEST.map(key => all.find(v => v.key === key)).filter(Boolean);
+      aiVoices = best.length ? best : (good.length ? good : english.length ? english : all).slice(0, 40);
       const current = aiVoiceId();
       if (aiVoices.length && !aiVoices.some(v => v.key === current)) {
         state.channel.live.voiceId = aiVoices[0].key;
