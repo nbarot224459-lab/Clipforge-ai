@@ -2102,21 +2102,65 @@
     return used;
   }
 
+  // Lays words out inside a width, so a frame can show them one by one.
+  function wrapWords(g, text, maxW, lineH) {
+    const words = String(text).split(/\s+/).filter(Boolean);
+    const rows = [];
+    let row = { words: [], width: 0 };
+    for (const word of words) {
+      const wide = g.measureText(word + ' ').width;
+      if (row.width + wide > maxW && row.words.length) {
+        rows.push(row);
+        row = { words: [], width: 0 };
+      }
+      row.words.push({ word, x: row.width });
+      row.width += wide;
+    }
+    if (row.words.length) rows.push(row);
+    const out = [];
+    rows.forEach((r, ri) => {
+      r.words.forEach(word => out.push({ word: word.word, x: word.x, y: ri * lineH }));
+    });
+    return out;
+  }
+
   function drawAiFrame(g, o) {
     const w = o.w, h = o.h, t = o.t, pad = Math.round(Math.min(w, h) * 0.06);
+    const beat = 1 - Math.min(1, Math.max(0, (t % 1.4) / 1.4));
+
+    // Our own engine: nothing here is bought. A slow camera push-in and drift
+    // keep every frame moving, so it reads as video, not as a card.
+    g.save();
+    const zoom = 1 + 0.05 * Math.min(1, t / Math.max(1, o.total));
+    g.translate(w / 2, h / 2);
+    g.scale(zoom, zoom);
+    g.translate(-w / 2, -h / 2 + Math.sin(t * 0.6) * h * 0.004);
+
     const bg = g.createLinearGradient(0, 0, w, h);
     bg.addColorStop(0, '#0a0d12');
     bg.addColorStop(0.55, '#0c1116');
     bg.addColorStop(1, '#10180f');
     g.fillStyle = bg;
-    g.fillRect(0, 0, w, h);
+    g.fillRect(-w, -h, w * 3, h * 3);
 
-    const glow = g.createRadialGradient(w * 0.78, h * (0.16 + 0.04 * Math.sin(t * 0.7)), 0, w * 0.78, h * 0.18, w);
-    glow.addColorStop(0, 'rgba(199,255,98,0.20)');
+    const glowX = w * (0.5 + 0.28 * Math.sin(t * 0.5));
+    const glowY = h * (0.3 + 0.12 * Math.cos(t * 0.4));
+    const glow = g.createRadialGradient(glowX, glowY, 0, glowX, glowY, w * 0.9);
+    glow.addColorStop(0, 'rgba(199,255,98,' + (0.22 + 0.08 * beat).toFixed(3) + ')');
     glow.addColorStop(0.45, 'rgba(199,255,98,0.05)');
     glow.addColorStop(1, 'rgba(199,255,98,0)');
     g.fillStyle = glow;
     g.fillRect(0, 0, w, h);
+
+    g.save();
+    g.globalAlpha = 0.1;
+    g.fillStyle = '#c7ff62';
+    g.rotate(-0.35);
+    for (let i = 0; i < 3; i++) {
+      const sx = ((t * w * 0.16) + i * w * 0.42) % (w * 1.6) - w * 0.3;
+      g.fillRect(sx, -h, Math.max(6, w * 0.012), h * 3);
+    }
+    g.restore();
 
     g.textBaseline = 'top';
     g.textAlign = 'left';
@@ -2130,17 +2174,28 @@
     g.fillText(o.item.idea ? 'FROM AN IDEA' : fmtStamp(o.item.start) + '–' + fmtStamp(o.item.end), w - pad, pad);
     g.textAlign = 'left';
 
+    // The hook lands word by word, each rising into place.
     g.fillStyle = '#f5f7fa';
     g.font = '800 ' + Math.round(w * 0.072) + 'px Inter, Arial, sans-serif';
-    wrapDraw(g, o.title, pad, h * 0.15, w - pad * 2, Math.round(w * 0.085), 3);
+    const title = wrapWords(g, o.title, w - pad * 2, Math.round(w * 0.085));
+    const titleShow = Math.min(1, t / 1.2) * title.length;
+    title.forEach((word, i) => {
+      if (i >= titleShow) return;
+      const rise = Math.max(0, 1 - (titleShow - i));
+      g.globalAlpha = Math.min(1, 1 - rise);
+      g.fillText(word.word, pad + word.x, h * 0.15 + word.y + rise * h * 0.03);
+    });
+    g.globalAlpha = 1;
 
     let idx = -1;
     for (let i = 0; i < o.starts.length; i++) if (t >= o.starts[i]) idx = i;
     const line = idx >= 0 ? o.spoken[idx] : '';
-    const fade = idx >= 0 ? Math.min(1, Math.max(0, (t - o.starts[idx]) / 0.4)) : 0;
+    const since = idx >= 0 ? Math.max(0, t - o.starts[idx]) : 0;
     if (line) {
-      const boxY = h * 0.5;
-      g.globalAlpha = fade;
+      // The caption box slides up and its words appear with the voice.
+      const slide = Math.min(1, since / 0.45);
+      const boxY = h * 0.5 + (1 - slide) * h * 0.08;
+      g.globalAlpha = slide;
       g.fillStyle = 'rgba(14,17,23,0.92)';
       g.fillRect(pad - 10, boxY - 14, w - pad * 2 + 20, h * 0.3);
       g.strokeStyle = 'rgba(199,255,98,0.45)';
@@ -2149,9 +2204,15 @@
       g.fillStyle = '#c7ff62';
       g.font = '700 ' + Math.round(w * 0.028) + 'px Inter, Arial, sans-serif';
       g.fillText('AI VOICE', pad, boxY);
-      g.fillStyle = '#e8ecf2';
       g.font = '600 ' + Math.round(w * 0.04) + 'px Inter, Arial, sans-serif';
-      wrapDraw(g, line, pad, boxY + h * 0.05, w - pad * 2, Math.round(w * 0.052), 4);
+      const caption = wrapWords(g, line, w - pad * 2 - 10, Math.round(w * 0.052));
+      const totalWords = String(line).split(/\s+/).filter(Boolean).length;
+      const shown = Math.ceil(totalWords * Math.min(1, since / 1.4));
+      g.fillStyle = '#e8ecf2';
+      caption.forEach((word, i) => {
+        if (i >= shown) return;
+        g.fillText(word.word, pad + word.x, boxY + h * 0.05 + word.y);
+      });
       g.globalAlpha = 1;
     }
 
@@ -2166,6 +2227,7 @@
     g.fillRect(pad, barY, w - pad * 2, 6);
     g.fillStyle = '#c7ff62';
     g.fillRect(pad, barY, (w - pad * 2) * Math.min(1, t / Math.max(1, o.total)), 6);
+    g.restore();
   }
 
   async function aiRecord(item, wavs) {
