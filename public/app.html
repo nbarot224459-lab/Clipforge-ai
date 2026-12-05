@@ -2604,7 +2604,7 @@ label{color:#b4bac5}
     return 'rgb(' + r + ',' + g + ',' + b + ')';
   }
 
-  function shotFace(scene, cam, points, color, k) {
+  function shotFace(scene, cam, points, color, k, alpha) {
     const flat = [];
     let depth = 0;
     for (const p of points) {
@@ -2613,7 +2613,7 @@ label{color:#b4bac5}
       flat.push(q);
       depth += q.z;
     }
-    scene.push({ points: flat, depth: depth / points.length, color: shadeHex(color, k) });
+    scene.push({ points: flat, depth: depth / points.length, color: shadeHex(color, k), alpha: alpha == null ? 1 : alpha });
   }
 
   // One box: centre, size, and a turn round each axis (x first, then y, then z).
@@ -2635,19 +2635,21 @@ label{color:#b4bac5}
     shotFace(scene, cam, [corners[0], corners[4], corners[5], corners[1]], color, 0.54);
   }
 
-  function shotEncode(scene, g) {
+  function shotEncode(scene, g, alpha) {
     scene.sort((a, b) => b.depth - a.depth);
     for (const face of scene) {
       g.beginPath();
       g.moveTo(face.points[0].x, face.points[0].y);
       for (let i = 1; i < face.points.length; i++) g.lineTo(face.points[i].x, face.points[i].y);
       g.closePath();
+      g.globalAlpha = (face.alpha == null ? 1 : face.alpha) * (alpha == null ? 1 : alpha);
       g.fillStyle = face.color;
       g.fill();
       g.strokeStyle = face.color;
       g.lineWidth = 1;
       g.stroke();
     }
+    g.globalAlpha = 1;
   }
 
   function storyEmotion(text) {
@@ -2661,6 +2663,8 @@ label{color:#b4bac5}
   }
 
   // A blocky character with joints: it walks, turns, looks and feels.
+  // A blocky person, not a stack of boxes: neck, shoulders, hands, shoes,
+  // ears, hair, eyes with a catch-light, brows and a mouth that talks.
   function storyFigure(scene, cam, who) {
     const face = who.turn || 0;
     const swing = who.swing || 0;
@@ -2676,91 +2680,149 @@ label{color:#b4bac5}
       return center;
     };
     const shirt = who.shirt, skin = who.skin;
-    part(p3(0, 0.95, 0), p3(0, -0.02, 0), { x: who.lean || 0, y: 0, z: 0 }, p3(0.68, 0.95, 0.36), shirt);
-    part(p3(-0.18, 0.95, 0), p3(0, -0.42, 0), { x: swing, y: 0, z: 0 }, p3(0.2, 0.82, 0.2), '#232b36');
-    part(p3(0.18, 0.95, 0), p3(0, -0.42, 0), { x: -swing, y: 0, z: 0 }, p3(0.2, 0.82, 0.2), '#232b36');
-    part(p3(-0.42, 1.4, 0), p3(0, -0.3, 0), { x: -swing * 0.8 + (who.arm || 0), y: 0, z: 0 }, p3(0.17, 0.62, 0.17), shirt);
-    part(p3(0.42, 1.4, 0), p3(0, -0.3, 0), { x: swing * 0.8 - (who.arm || 0), y: 0, z: 0 }, p3(0.17, 0.62, 0.17), shirt);
+    const hair = who.hair || '#1a222d';
+    const legs = -swing * 0.45;
+    part(p3(-0.18, 0.95, 0), p3(0, -0.42, 0), { x: legs, y: 0, z: 0 }, p3(0.22, 0.82, 0.24), '#26313f');
+    part(p3(0.18, 0.95, 0), p3(0, -0.42, 0), { x: -legs, y: 0, z: 0 }, p3(0.22, 0.82, 0.24), '#26313f');
+    part(p3(-0.18, 0.16, 0.06), p3(0, 0, 0), { x: legs * 0.6, y: 0, z: 0 }, p3(0.28, 0.17, 0.46), '#131b24');
+    part(p3(0.18, 0.16, 0.06), p3(0, 0, 0), { x: -legs * 0.6, y: 0, z: 0 }, p3(0.28, 0.17, 0.46), '#131b24');
+    part(p3(0, 0.98, 0), p3(0, -0.02, 0), { x: who.lean || 0, y: 0, z: 0 }, p3(0.7, 0.98, 0.4), shirt);
+    part(p3(0, 1.06, 0.01), p3(0, 0, 0), { x: 0, y: 0, z: 0 }, p3(0.72, 0.26, 0.42), '#2c3949');
+    part(p3(0, 1.46, 0), p3(0, 0, 0), { x: 0, y: 0, z: 0 }, p3(0.22, 0.16, 0.24), skin);
+    part(p3(-0.44, 1.4, 0), p3(0, -0.32, 0), { x: swing * 0.8 - (who.arm || 0), y: 0, z: 0 }, p3(0.18, 0.64, 0.2), shirt);
+    part(p3(0.44, 1.4, 0), p3(0, -0.32, 0), { x: -swing * 0.8 + (who.arm || 0), y: 0, z: 0 }, p3(0.18, 0.64, 0.2), shirt);
+    part(p3(-0.44, 1.08, 0), p3(0, 0, 0), { x: swing * 0.8 - (who.arm || 0), y: 0, z: 0 }, p3(0.17, 0.17, 0.19), skin);
+    part(p3(0.44, 1.08, 0), p3(0, 0, 0), { x: -swing * 0.8 + (who.arm || 0), y: 0, z: 0 }, p3(0.17, 0.17, 0.19), skin);
     const headRot = { x: who.pitch || 0, y: who.yaw || 0, z: 0 };
-    const head = part(p3(0, 1.5, 0), p3(0, 0.28, 0), headRot, p3(0.54, 0.54, 0.5), skin);
+    const head = part(p3(0, 1.6, 0), p3(0, 0.3, 0), headRot, p3(0.58, 0.58, 0.54), skin);
     const fA = face + (who.yaw || 0);
     const put = (fx, fy, fz, size, color) => {
       const off = rotYv(rotXv(p3(fx, fy, fz), headRot.x), fA);
       shotBox(scene, cam, pAdd(head, off), size, { x: headRot.x, y: fA, z: 0 }, color);
     };
-    const blink = who.blink ? 0.2 : 1;
-    put(-0.12, 0.06, 0.26, p3(0.1, 0.09 * blink, 0.03), '#141a22');
-    put(0.12, 0.06, 0.26, p3(0.1, 0.09 * blink, 0.03), '#141a22');
+    put(0, 0.3, -0.02, p3(0.62, 0.2, 0.58), hair);
+    put(0, 0.12, -0.32, p3(0.56, 0.42, 0.1), hair);
+    put(-0.3, 0.04, 0, p3(0.06, 0.14, 0.12), skin);
+    put(0.3, 0.04, 0, p3(0.06, 0.14, 0.12), skin);
+    const blink = who.blink ? 0.22 : 1;
+    put(-0.13, 0.06, 0.28, p3(0.11, 0.1 * blink, 0.03), '#10161e');
+    put(0.13, 0.06, 0.28, p3(0.11, 0.1 * blink, 0.03), '#10161e');
+    put(-0.125, 0.075, 0.3, p3(0.045, 0.04, 0.02), '#eef7ff');
+    put(0.125, 0.075, 0.3, p3(0.045, 0.04, 0.02), '#eef7ff');
     const mood = who.emotion || 'neutral';
-    const browUp = mood === 'surprised' ? 0.04 : mood === 'sad' ? -0.01 : 0;
-    put(-0.12, 0.17 + browUp, 0.25, p3(0.13, 0.03, 0.03), '#0f141a');
-    put(0.12, 0.17 + browUp, 0.25, p3(0.13, 0.03, 0.03), '#0f141a');
+    const browUp = mood === 'surprised' ? 0.045 : mood === 'sad' ? -0.015 : 0;
+    put(-0.13, 0.18 + browUp, 0.27, p3(0.14, 0.035, 0.03), '#0d131b');
+    put(0.13, 0.18 + browUp, 0.27, p3(0.14, 0.035, 0.03), '#0d131b');
+    put(0, -0.02, 0.29, p3(0.1, 0.1, 0.08), skin);
     const talk = who.talking ? 0.55 + 0.45 * Math.abs(Math.sin((who.time || 0) * 11)) : 0;
-    const open = mood === 'surprised' ? 0.16 : Math.max(0.035, talk * 0.13);
-    const wide = mood === 'angry' ? 0.2 : mood === 'sad' ? 0.11 : mood === 'happy' ? 0.19 : 0.15;
-    put(0, -0.11, 0.26, p3(wide, open, 0.03), '#0f141a');
+    const open = mood === 'surprised' ? 0.18 : Math.max(0.035, talk * 0.14);
+    const wide = mood === 'angry' ? 0.22 : mood === 'sad' ? 0.12 : mood === 'happy' ? 0.2 : 0.16;
+    put(0, -0.13, 0.28, p3(wide, open, 0.03), '#0d131b');
   }
 
+  // The room the story happens in: floor with planks, a window with light,
+  // a bed, a desk with a screen, a rug, a shelf, a plant, posters and lights.
   function storyRoom(scene, cam) {
-    shotBox(scene, cam, p3(0, -0.12, 0), p3(9, 0.24, 9), {}, '#161d26');
-    shotBox(scene, cam, p3(0, 1.9, -2.6), p3(9, 4, 0.24), {}, '#121923');
-    shotBox(scene, cam, p3(-4.3, 1.9, 0), p3(0.24, 4, 9), {}, '#141c26');
-    shotBox(scene, cam, p3(0, 0.02, 0), p3(4.6, 0.03, 3.2), {}, '#1d2531');
-    shotBox(scene, cam, p3(-1.5, 2.3, -2.44), p3(1.9, 1.3, 0.06), {}, '#d8ff8f');
-    shotBox(scene, cam, p3(-1.5, 2.3, -2.47), p3(0.09, 1.3, 0.02), {}, '#0d131b');
-    shotBox(scene, cam, p3(1.9, 0.42, -1.4), p3(0.9, 0.84, 0.9), {}, '#2a3441');
-    shotBox(scene, cam, p3(1.9, 0.9, -1.4), p3(1.05, 0.12, 1.05), {}, '#39465a');
-    shotBox(scene, cam, p3(-2.6, 1.6, -1.9), p3(0.5, 0.5, 0.5), {}, '#c7ff62');
+    const P = (x, y, z) => p3(x, y, z);
+    shotBox(scene, cam, P(0, -0.12, 0), P(9.6, 0.24, 9.6), {}, '#151c25');
+    for (let i = -4; i <= 4; i++) shotBox(scene, cam, P(i * 1.05, -0.045, 0), P(0.06, 0.03, 9.6), {}, '#12181f');
+    shotBox(scene, cam, P(0, 2.2, -3.1), P(9.6, 4.6, 0.24), {}, '#101720');
+    shotBox(scene, cam, P(-4.7, 2.2, 0), P(0.24, 4.6, 9.6), {}, '#121a24');
+    shotBox(scene, cam, P(0, 4.5, 0), P(9.6, 0.2, 9.6), {}, '#0d131b');
+    shotBox(scene, cam, P(0, 4.4, 0), P(2.6, 0.06, 2.6), {}, '#e8ffc4');
+    shotBox(scene, cam, P(-1.6, 2.5, -2.94), P(2.2, 1.5, 0.06), {}, '#ddffae');
+    shotBox(scene, cam, P(-1.6, 2.5, -2.99), P(0.08, 1.5, 0.02), {}, '#0b1118');
+    shotBox(scene, cam, P(-1.6, 2.5, -2.98), P(2.2, 0.08, 0.02), {}, '#1b2531');
+    shotBox(scene, cam, P(-1.6, 3.26, -2.99), P(2.32, 0.1, 0.08), {}, '#1d2733');
+    shotBox(scene, cam, P(-1.6, 1.74, -2.99), P(2.32, 0.1, 0.08), {}, '#1d2733');
+    shotBox(scene, cam, P(2.4, 0.42, -1.6), P(2.2, 0.85, 2.6), {}, '#2b3644');
+    shotBox(scene, cam, P(2.4, 0.88, -1.6), P(2.05, 0.1, 2.4), {}, '#c7ff62');
+    shotBox(scene, cam, P(2.4, 0.98, -2.55), P(1.3, 0.3, 0.55), {}, '#eaf7ff');
+    shotBox(scene, cam, P(-2.9, 0.62, -2.2), P(1.9, 0.1, 0.9), {}, '#3b4a5e');
+    shotBox(scene, cam, P(-2.9, 0.36, -2.2), P(0.12, 0.5, 0.12), {}, '#1d2733');
+    shotBox(scene, cam, P(-2.9, 1.18, -2.5), P(1.1, 0.7, 0.07), {}, '#0a111a');
+    shotBox(scene, cam, P(-2.9, 1.18, -2.49), P(0.9, 0.5, 0.02), {}, '#68d9ff');
+    shotBox(scene, cam, P(-2.9, 0.72, -1.9), P(0.9, 0.04, 0.3), {}, '#202a36');
+    shotBox(scene, cam, P(-1.85, 0.4, -1.4), P(0.6, 0.8, 0.6), {}, '#243040');
+    shotBox(scene, cam, P(0, 0.005, 0.8), P(3.4, 0.02, 2.4), {}, '#1b2a33');
+    shotBox(scene, cam, P(3.9, 2.3, -2.2), P(1.6, 0.12, 0.7), {}, '#39485c');
+    shotBox(scene, cam, P(3.9, 1.62, -2.2), P(0.5, 0.4, 0.5), {}, '#2c6e49');
+    shotBox(scene, cam, P(3.9, 2.0, -2.2), P(0.72, 0.5, 0.72), {}, '#49a35f');
+    shotBox(scene, cam, P(0.6, 2.9, -2.98), P(1.3, 0.9, 0.04), {}, '#c7ff62');
+    shotBox(scene, cam, P(-3.5, 0.45, 1.2), P(1.2, 0.9, 2.6), {}, '#2f3a4a');
+    shotBox(scene, cam, P(-4.0, 1.0, 1.2), P(0.2, 1.1, 2.6), {}, '#36445a');
+    for (let i = 0; i < 7; i++) {
+      const glow = P(-3.6 + i * 1.2, 3.62 - Math.sin(i * 1.4) * 0.12, -2.7);
+      shotBox(scene, cam, glow, P(0.16, 0.16, 0.16), {}, i % 2 ? '#ffd36b' : '#c7ff62');
+    }
   }
 
   // The effects, drawn over the shot: light through the window, dust in it,
   // a lens flare on the close shots, a flash on every cut, a hit on the last
   // line, and grain so the frame reads as footage rather than shapes.
+  // The look over the shot: light through the window, dust in it, bloom, a
+  // streak on the close shots, a flash on every cut and grain on the frame.
   function storyFx(g, o) {
     const w = o.w, h = o.h, t = o.t;
     g.save();
     g.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 3; i++) {
-      const x = w * (0.54 + 0.08 * i) + Math.sin(t * 0.35 + i) * w * 0.02;
-      const beam = g.createLinearGradient(x, h * 0.16, x + w * 0.25, h * 0.72);
-      beam.addColorStop(0, 'rgba(199,255,98,0.15)');
-      beam.addColorStop(1, 'rgba(199,255,98,0)');
+    for (let i = 0; i < 4; i++) {
+      const x = w * (0.16 + 0.04 * i) + Math.sin(t * 0.31 + i) * w * 0.012;
+      const beam = g.createLinearGradient(x, h * 0.1, x + w * 0.3, h * 0.8);
+      beam.addColorStop(0, 'rgba(206,255,140,0.12)');
+      beam.addColorStop(0.5, 'rgba(206,255,140,0.05)');
+      beam.addColorStop(1, 'rgba(206,255,140,0)');
       g.fillStyle = beam;
       g.beginPath();
-      g.moveTo(x, h * 0.16);
-      g.lineTo(x + w * 0.15, h * 0.16);
-      g.lineTo(x + w * 0.33, h * 0.72);
-      g.lineTo(x + w * 0.12, h * 0.72);
+      g.moveTo(x, h * 0.1);
+      g.lineTo(x + w * 0.17, h * 0.1);
+      g.lineTo(x + w * 0.4, h * 0.8);
+      g.lineTo(x + w * 0.15, h * 0.8);
       g.closePath();
       g.fill();
     }
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 30; i++) {
       const seed = i * 127.1;
-      const dx = (Math.sin(seed) * 0.5 + 0.5) * w + t * (10 + (i % 5) * 5);
-      const dy = (Math.cos(seed * 1.7) * 0.5 + 0.5) * h * 0.68 + Math.sin(t * 0.6 + i) * h * 0.02;
-      const size = w * (0.0015 + (i % 3) * 0.0008);
-      g.fillStyle = 'rgba(226,255,178,' + (0.14 + 0.1 * Math.sin(t * 2 + i)).toFixed(3) + ')';
-      g.fillRect(dx % w, dy % (h * 0.68), size, size);
+      const dx = (Math.sin(seed) * 0.5 + 0.5) * w + t * (8 + (i % 5) * 4);
+      const dy = (Math.cos(seed * 1.7) * 0.5 + 0.5) * h * 0.7 + Math.sin(t * 0.6 + i) * h * 0.015;
+      const size = w * (0.0012 + (i % 3) * 0.0006);
+      g.fillStyle = 'rgba(232,255,190,' + (0.1 + 0.08 * Math.sin(t * 2 + i)).toFixed(3) + ')';
+      g.fillRect(dx % w, dy % (h * 0.7), size, size);
+    }
+    const bloom = g.createRadialGradient(w * 0.3, h * 0.28, 0, w * 0.3, h * 0.28, w * 0.6);
+    bloom.addColorStop(0, 'rgba(206,255,150,0.16)');
+    bloom.addColorStop(1, 'rgba(206,255,150,0)');
+    g.fillStyle = bloom;
+    g.fillRect(0, 0, w, h);
+    if (o.kind === 'close' || o.kind === 'over') {
+      const streak = g.createLinearGradient(0, h * 0.26, w, h * 0.2);
+      streak.addColorStop(0, 'rgba(180,255,140,0)');
+      streak.addColorStop(0.5, 'rgba(205,255,175,0.12)');
+      streak.addColorStop(1, 'rgba(180,255,140,0)');
+      g.fillStyle = streak;
+      g.fillRect(0, h * 0.18, w, h * 0.12);
     }
     g.restore();
-    if (o.kind === 'close' || o.kind === 'over') {
-      const flare = g.createRadialGradient(w * 0.5, h * 0.42, 0, w * 0.5, h * 0.42, w * 0.45);
-      flare.addColorStop(0, 'rgba(199,255,98,0.2)');
-      flare.addColorStop(1, 'rgba(199,255,98,0)');
-      g.fillStyle = flare;
-      g.fillRect(0, 0, w, h);
-      g.fillStyle = 'rgba(255,255,255,0.08)';
-      g.fillRect(0, h * 0.42, w, 2);
-    }
-    const flash = Math.max((o.cutFlash || 0) * 0.32, (o.hit || 0) * 0.2);
+    const flash = Math.max((o.cutFlash || 0) * 0.4, (o.hit || 0) * 0.22);
     if (flash > 0.01) {
-      g.fillStyle = 'rgba(255,255,255,' + flash.toFixed(3) + ')';
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      g.fillStyle = 'rgba(214,255,180,' + flash.toFixed(3) + ')';
       g.fillRect(0, 0, w, h);
+      g.restore();
     }
-    for (let i = 0; i < 80; i++) {
+    if (o.cutFlash > 0.02) {
+      g.save();
+      g.globalAlpha = Math.min(0.5, o.cutFlash * 0.5);
+      g.fillStyle = '#c7ff62';
+      g.fillRect(0, 0, w, h * 0.05);
+      g.fillRect(0, h * 0.95, w, h * 0.05);
+      g.restore();
+    }
+    for (let i = 0; i < 110; i++) {
       const gx = ((Math.sin(i * 12.99 + t * 6.7) * 43758.5453) % 1 + 1) % 1;
       const gy = ((Math.sin(i * 78.23 + t * 5.1) * 12543.123) % 1 + 1) % 1;
-      g.fillStyle = 'rgba(255,255,255,0.05)';
+      g.fillStyle = 'rgba(255,255,255,0.045)';
       g.fillRect(gx * w, gy * h, 2, 2);
     }
   }
@@ -2776,21 +2838,26 @@ label{color:#b4bac5}
     const speaker = beat ? (beat.who === 'them' ? 'right' : 'left') : (idx % 2 === 0 ? 'left' : 'right');
     const last = idx >= o.starts.length - 1;
     const walking = Math.max(0, 1 - t / 2.2);
-    const step = Math.sin(t * 9) * 0.42 * walking;
-    const idle = Math.sin(t * 1.7) * 0.08;
+    const step = Math.sin(t * 7.5) * 0.42 * walking;
+    const idle = Math.sin(t * 1.6) * 0.07;
     const emotion = beat && beat.emotion ? beat.emotion : storyEmotion(line);
     const action = beat && beat.action ? beat.action : '';
     const lift = action === 'gesture' ? -1.5 : action === 'point' ? -1.25 : -0.9;
     const talking = idx >= 0;
     const blink = Math.sin(t * 1.9) > 0.995;
-    const cutFlash = idx >= 0 ? Math.max(0, 1 - since / 0.2) : 0;
+    const cutFlash = idx >= 0 ? Math.max(0, 1 - since / 0.24) : 0;
     const hit = last && idx >= 0 ? Math.max(0, 1 - since / 0.32) : 0;
 
-    const leftX = -1.05 - 2.4 * walking;
-    const rightX = 1.05 + 2.4 * walking;
+    g.fillStyle = '#05080d';
+    g.fillRect(0, 0, w, h);
+    g.textBaseline = 'top';
+    g.textAlign = 'left';
+
+    const leftX = -1.15 - 2.3 * walking;
+    const rightX = 1.15 + 2.3 * walking;
     const figures = [
       {
-        x: leftX, z: 0, turn: 0.34, shirt: '#c7ff62', skin: '#e8b98f',
+        x: leftX, z: 0, turn: 0.34, shirt: '#c7ff62', skin: '#e8b98f', hair: '#202a36',
         bob: Math.abs(step) * 0.035, swing: speaker === 'left' ? step : idle,
         lean: speaker === 'left' ? 0.06 : 0,
         arm: speaker === 'left' && talking ? lift + Math.sin(t * 6) * 0.2 : 0,
@@ -2800,7 +2867,7 @@ label{color:#b4bac5}
         emotion: speaker === 'left' ? emotion : 'neutral', blink,
       },
       {
-        x: rightX, z: 0, turn: -0.34, shirt: '#ff9a62', skin: '#c9926a',
+        x: rightX, z: 0, turn: -0.34, shirt: '#ff9a62', skin: '#c9926a', hair: '#2c211c',
         bob: Math.abs(step) * 0.035, swing: speaker === 'right' ? -step : -idle,
         lean: speaker === 'right' ? 0.06 : 0,
         arm: speaker === 'right' && talking ? lift + Math.sin(t * 6) * 0.2 : 0,
@@ -2811,8 +2878,6 @@ label{color:#b4bac5}
       },
     ];
 
-    // The camera cuts at every line: wide, medium, over the shoulder, low,
-    // close — and the last line gets the closest shot of all.
     const kinds = ['wide', 'medium', 'over', 'low', 'close', 'medium', 'wide'];
     let kind = kinds[idx % kinds.length];
     if (idx >= 0 && last) kind = 'close';
@@ -2827,74 +2892,158 @@ label{color:#b4bac5}
     else { eye = p3(0, 1.58, 4.9); look = p3(0, 1.2, 0); }
     fov = fovOf(kind);
     const progress = idx >= 0 ? Math.min(1, since / 2.4) : Math.min(1, t / 3);
-    eye = pAdd(eye, pMul(pSub(look, eye), progress * 0.1));
+    const ease = p => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
+    eye = pAdd(eye, pMul(pSub(look, eye), ease(progress) * 0.14));
+    const swayX = Math.sin(t * 0.9) * h * 0.00005 + Math.sin(t * 2.3) * h * 0.00002;
+    const swayY = Math.cos(t * 0.8) * h * 0.00003;
+    eye = pAdd(eye, p3(swayX, swayY, 0));
+    const roll = Math.sin(t * 0.7) * 0.008;
     const cam = shotCamera(eye, look, w, h, fov);
 
     g.save();
+    g.translate(w / 2, h / 2);
+    g.rotate(roll);
+    g.translate(-w / 2, -h / 2);
     if (hit) g.translate(Math.sin(t * 70) * w * 0.008 * hit, Math.cos(t * 61) * w * 0.005 * hit);
     const scene = [];
     storyRoom(scene, cam);
     storyFigure(scene, cam, figures[0]);
     storyFigure(scene, cam, figures[1]);
     shotEncode(scene, g);
+    if (cutFlash > 0.02) {
+      g.save();
+      g.globalAlpha = 0.3 * cutFlash;
+      g.translate(w * 0.045 * cutFlash, 0);
+      shotEncode(scene, g);
+      g.restore();
+    }
+    for (const fig of figures) {
+      const foot = shotPoint(cam, p3(fig.x, 0.02, fig.z));
+      if (!foot) continue;
+      const radius = Math.min(w, h) * 0.2 * (3 / Math.max(2, foot.z));
+      const shade = g.createRadialGradient(foot.x, foot.y, 0, foot.x, foot.y, radius);
+      shade.addColorStop(0, 'rgba(4,7,11,0.5)');
+      shade.addColorStop(1, 'rgba(4,7,11,0)');
+      g.fillStyle = shade;
+      g.save();
+      g.translate(foot.x, foot.y);
+      g.scale(1, 0.36);
+      g.beginPath();
+      g.arc(0, 0, radius, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
     g.restore();
-    storyFx(g, { w, h, t, kind, cutFlash, hit });
 
-    // A soft vignette, so the room reads as a shot rather than flat shapes.
-    const veil = g.createRadialGradient(w / 2, h * 0.45, w * 0.2, w / 2, h * 0.45, w * 1.1);
+    const grade = g.createLinearGradient(0, 0, 0, h);
+    grade.addColorStop(0, 'rgba(12,24,18,0.18)');
+    grade.addColorStop(0.6, 'rgba(6,10,14,0)');
+    grade.addColorStop(1, 'rgba(2,4,8,0.46)');
+    g.fillStyle = grade;
+    g.fillRect(0, 0, w, h);
+    storyFx(g, { w, h, t, kind, cutFlash, hit });
+    const veil = g.createRadialGradient(w / 2, h * 0.46, w * 0.26, w / 2, h * 0.46, w * 1.05);
     veil.addColorStop(0, 'rgba(0,0,0,0)');
-    veil.addColorStop(1, 'rgba(0,0,0,0.55)');
+    veil.addColorStop(1, 'rgba(0,0,0,0.6)');
     g.fillStyle = veil;
     g.fillRect(0, 0, w, h);
-    g.textBaseline = 'top';
 
-    // Names, pinned over each head in the 3D room.
+    if (t < 1.7) {
+      const out = Math.min(1, Math.max(0, (t - 0.95) / 0.5));
+      g.save();
+      g.globalAlpha = 1 - out;
+      g.fillStyle = '#05080d';
+      g.fillRect(0, 0, w, h);
+      const ring = w * (0.14 + 0.015 * Math.sin(t * 7));
+      g.strokeStyle = 'rgba(199,255,98,0.7)';
+      g.lineWidth = Math.max(2, w * 0.003);
+      g.beginPath();
+      g.arc(w / 2, h * 0.42, ring, 0, Math.PI * 2);
+      g.stroke();
+      g.textAlign = 'center';
+      g.fillStyle = '#c7ff62';
+      g.font = '800 ' + Math.round(w * 0.032) + 'px Inter, Arial, sans-serif';
+      g.fillText('CLIPFORGE · STORY', w / 2, h * 0.36);
+      g.fillStyle = '#f5f7fa';
+      g.font = '900 ' + Math.round(w * 0.07) + 'px Inter, Arial, sans-serif';
+      const cardRows = new Map();
+      const card = wrapWords(g, o.title, w - pad * 2, Math.round(w * 0.082));
+      card.forEach(word => {
+        if (!cardRows.has(word.y)) cardRows.set(word.y, []);
+        cardRows.get(word.y).push(word);
+      });
+      cardRows.forEach(row => {
+        const lastWord = row[row.length - 1];
+        const rowW = lastWord.x + g.measureText(lastWord.word).width;
+        const left = (w - rowW) / 2;
+        row.forEach(word => g.fillText(word.word, left + word.x, h * 0.53 + word.y));
+      });
+      g.fillStyle = '#9aa3b0';
+      g.font = '600 ' + Math.round(w * 0.026) + 'px Inter, Arial, sans-serif';
+      g.fillText('MADE IN THE BROWSER · ' + (o.item.part ? 'PART ' + o.item.part : 'ONE STORY'), w / 2, h * 0.72);
+      g.textAlign = 'left';
+      g.restore();
+    }
+
     const otherName = o.item && o.item.cast && o.item.cast.them
       ? truncate(String(o.item.cast.them).toUpperCase(), 11)
       : 'GUEST';
     const tags = [[figures[0], 'NOOB'], [figures[1], otherName]];
     g.textAlign = 'center';
-    g.font = '700 ' + Math.round(w * 0.03) + 'px Inter, Arial, sans-serif';
+    g.font = '800 ' + Math.round(w * 0.028) + 'px Inter, Arial, sans-serif';
     for (const pair of tags) {
-      const head = shotPoint(cam, p3(pair[0].x, 2.05 + (pair[0].bob || 0), pair[0].z));
+      const head = shotPoint(cam, p3(pair[0].x, 2.12 + (pair[0].bob || 0), pair[0].z));
       if (!head) continue;
-      const wide = g.measureText(pair[1]).width + w * 0.04;
-      g.fillStyle = 'rgba(9,12,17,0.86)';
-      g.fillRect(head.x - wide / 2, head.y - w * 0.055, wide, w * 0.052);
+      const wide = g.measureText(pair[1]).width + w * 0.05;
+      const pillX = head.x - wide / 2;
+      const pillY = head.y - w * 0.058;
+      g.fillStyle = 'rgba(8,12,17,0.9)';
+      frameRoundBox(g, pillX, pillY, wide, w * 0.048, w * 0.014);
+      g.fill();
+      g.strokeStyle = 'rgba(199,255,98,0.45)';
+      g.lineWidth = Math.max(1, w * 0.0016);
+      frameRoundBox(g, pillX, pillY, wide, w * 0.048, w * 0.014);
+      g.stroke();
       g.fillStyle = '#c7ff62';
-      g.fillText(pair[1], head.x, head.y - w * 0.052);
+      g.fillText(pair[1], head.x, pillY + w * 0.009);
     }
     g.textAlign = 'left';
 
-    // The line lands in big white captions with a black edge, landing word by
-    // word — the way the reels carry the story over the beat.
     if (line && o.music) {
-      g.font = '900 ' + Math.round(w * 0.082) + 'px Impact, Anton, Arial, sans-serif';
-      const words = wrapWords(g, line, w - pad * 1.8, Math.round(w * 0.098));
+      g.font = '900 ' + Math.round(w * 0.088) + 'px Impact, Anton, Arial, sans-serif';
+      const words = wrapWords(g, line, w - pad * 1.6, Math.round(w * 0.104));
       const rows = new Map();
       words.forEach((word, i) => {
         if (!rows.has(word.y)) rows.set(word.y, []);
         rows.get(word.y).push({ word, i });
       });
       g.lineJoin = 'round';
-      g.lineWidth = Math.max(6, w * 0.014);
+      g.lineWidth = Math.max(7, w * 0.015);
+      g.shadowColor = 'rgba(0,0,0,0.55)';
+      g.shadowBlur = w * 0.02;
+      const shown = Math.floor(since * 8);
       rows.forEach(row => {
-        const last = row[row.length - 1];
-        const rowW = last.word.x + g.measureText(last.word.word).width;
+        const tail = row[row.length - 1];
+        const rowW = tail.word.x + g.measureText(tail.word.word).width;
         const left = (w - rowW) / 2;
         row.forEach(item => {
-          if (item.i > Math.floor(since * 8)) return;
+          if (item.i > shown) return;
           const pop = Math.max(0, 1 - (since * 8 - item.i));
+          const tilt = Math.sin(item.word.x * 0.01 + item.word.y) * 0.03 * pop;
+          const now = item.i === shown;
           g.save();
-          g.translate(left + item.word.x, h * 0.09 + item.word.y);
-          g.scale(1 + pop * 0.3, 1 + pop * 0.3);
-          g.strokeStyle = 'rgba(8,11,16,0.95)';
+          g.translate(left + item.word.x, h * 0.075 + item.word.y);
+          g.rotate(tilt);
+          g.scale(1 + pop * 0.28, 1 + pop * 0.28);
+          g.strokeStyle = 'rgba(6,9,14,0.96)';
           g.strokeText(item.word.word, 0, 0);
-          g.fillStyle = '#ffffff';
+          g.fillStyle = now ? '#c7ff62' : '#ffffff';
           g.fillText(item.word.word, 0, 0);
           g.restore();
         });
       });
+      g.shadowBlur = 0;
+      g.shadowColor = 'transparent';
     } else if (line) {
       g.font = '700 ' + Math.round(w * 0.036) + 'px Inter, Arial, sans-serif';
       const typed = line.slice(0, Math.max(0, Math.floor(since * 26)));
@@ -2913,9 +3062,8 @@ label{color:#b4bac5}
       g.globalAlpha = 1;
     }
 
-    // The hook across the top, its words landing one by one.
     g.fillStyle = '#c7ff62';
-    g.font = '700 ' + Math.round(w * 0.024) + 'px Inter, Arial, sans-serif';
+    g.font = '800 ' + Math.round(w * 0.024) + 'px Inter, Arial, sans-serif';
     g.fillText('CLIPFORGE STORY' + (o.item.part ? ' · PART ' + o.item.part : '') + ' · ' + (kind === 'wide' ? 'WIDE SHOT' : kind === 'close' ? 'CLOSE UP' : kind === 'over' ? 'OVER THE SHOULDER' : kind === 'low' ? 'LOW ANGLE' : 'MEDIUM SHOT'), pad, pad);
 
     g.fillStyle = '#f5f7fa';
@@ -2932,18 +3080,25 @@ label{color:#b4bac5}
 
     g.fillStyle = '#7c8390';
     g.font = '600 ' + Math.round(w * 0.022) + 'px Inter, Arial, sans-serif';
-    g.fillText(o.item.idea ? 'MADE WITH CLIPFORGE · AI VOICE' : 'SOURCE · ' + truncate(o.item.source.channel + ' — ' + o.item.source.title, 64), pad, h - h * 0.105);
+    g.fillText(o.item.idea ? 'MADE WITH CLIPFORGE · ' + (o.music ? 'OWN BEAT' : 'AI VOICE') : 'SOURCE · ' + truncate(o.item.source.channel + ' — ' + o.item.source.title, 64), pad, h - h * 0.105);
     g.fillStyle = '#c7ff62';
     g.fillText(o.item.idea ? 'YOUR OWN STORY · NO FOOTAGE USED' : 'FULL STREAM LINKED IN THE POST', pad, h - h * 0.078);
 
     const barY = h - h * 0.045;
-    g.fillStyle = 'rgba(255,255,255,0.12)';
-    g.fillRect(pad, barY, w - pad * 2, 6);
+    const barH = Math.max(4, Math.round(h * 0.0035));
+    g.fillStyle = 'rgba(255,255,255,0.14)';
+    g.fillRect(pad, barY, w - pad * 2, barH);
+    g.shadowColor = 'rgba(199,255,98,0.7)';
+    g.shadowBlur = w * 0.016;
     g.fillStyle = '#c7ff62';
-    g.fillRect(pad, barY, (w - pad * 2) * Math.min(1, t / Math.max(1, o.total)), 6);
+    g.fillRect(pad, barY, (w - pad * 2) * Math.min(1, t / Math.max(1, o.total)), barH);
+    g.shadowBlur = 0;
+    g.shadowColor = 'transparent';
   }
 
   // The beat for the story: a kick, a hat and a bass line, made in the browser.
+  // The beat for the story: a kick, a snare, hats, a bass line and a pad,
+  // all made in the browser at the length the clip needs.
   function musicTrack(ctx, seconds, bpm) {
     const rate = ctx.sampleRate || 44100;
     const len = Math.max(1, Math.ceil(rate * Math.max(1, seconds)));
@@ -2951,29 +3106,40 @@ label{color:#b4bac5}
     const data = buf.getChannelData(0);
     const beat = 60 / (bpm || 96);
     const step = beat / 2;
+    const bass = [0, 0, 3, 5, 0, -2, 3, 7];
     for (let i = 0; i < len; i++) {
       const t = i / rate;
       let v = 0;
       const kickAt = t % beat;
-      if (kickAt < 0.18) {
-        const x = kickAt / 0.18;
-        v += Math.sin(2 * Math.PI * (115 - 85 * x) * t) * Math.exp(-13 * x) * 0.55;
+      if (kickAt < 0.2) {
+        const x = kickAt / 0.2;
+        v += Math.sin(2 * Math.PI * (118 - 88 * x) * t) * Math.exp(-12 * x) * 0.5;
       }
-      const hatAt = (t + step) % beat;
-      if (hatAt < 0.05) v += (Math.random() * 2 - 1) * Math.exp(-75 * hatAt) * 0.13;
-      const notes = [0, 0, 3, 5];
-      const note = notes[Math.floor(t / step) % notes.length];
+      const snareAt = (t + beat / 2) % beat;
+      if (snareAt < 0.16) {
+        const x = snareAt / 0.16;
+        const noise = Math.random() * 2 - 1;
+        v += (noise * 0.15 + Math.sin(2 * Math.PI * 190 * t) * 0.05) * Math.exp(-20 * x);
+      }
+      const hatAt = (t + step) % step;
+      if (hatAt < 0.045) {
+        const x = hatAt / 0.045;
+        v += (Math.random() * 2 - 1) * Math.exp(-70 * x) * ((Math.floor(t / step) % 2) ? 0.05 : 0.11);
+      }
+      const note = bass[Math.floor(t / step) % bass.length];
       const freq = 55 * Math.pow(2, note / 12);
-      v += Math.sin(2 * Math.PI * freq * t) * 0.12 * (0.65 + 0.35 * Math.sin(t * 2));
-      v += Math.sin(2 * Math.PI * freq * 2 * t) * 0.04;
-      data[i] = Math.max(-1, Math.min(1, v));
+      const gate = 0.6 + 0.4 * Math.sin(t * 2.1);
+      v += Math.sin(2 * Math.PI * freq * t) * 0.12 * gate;
+      v += Math.sin(2 * Math.PI * freq * 2 * t) * 0.035 * gate;
+      v += Math.sin(2 * Math.PI * freq * 3 * t) * 0.012;
+      data[i] = Math.max(-0.9, Math.min(0.9, v));
     }
     return buf;
   }
 
   async function aiRecord(item, wavs) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) throw new Error('This browser cannot mix the AI voice.');
+    if (!Ctx) throw new Error('This browser cannot mix the sound.');
     const ctx = new Ctx();
     if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (err) { /* ignore */ } }
     const music = !wavs || !wavs.length;
@@ -3005,60 +3171,83 @@ label{color:#b4bac5}
     canvas.width = w;
     canvas.height = h;
     const g = canvas.getContext('2d');
+    // Shoot larger than delivery and scale down, so every edge is smooth.
+    const ss = Math.min(1.6, Math.max(1, Math.sqrt(3800000 / (w * h))));
+    const sharp = document.createElement('canvas');
+    sharp.width = Math.round(w * ss);
+    sharp.height = Math.round(h * ss);
+    const sg = sharp.getContext('2d');
 
     const dest = ctx.createMediaStreamDestination();
+    const master = ctx.createGain();
+    master.gain.value = 0.86;
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -14;
+    limiter.knee.value = 8;
+    limiter.ratio.value = 3.5;
+    limiter.attack.value = 0.004;
+    limiter.release.value = 0.22;
+    master.connect(limiter);
+    limiter.connect(dest);
+
     if (music) {
       const track = ctx.createBufferSource();
       track.buffer = musicTrack(ctx, total + 1, 96);
-      track.connect(dest);
+      track.connect(master);
       track.start(ctx.currentTime + 0.15);
     } else {
       buffers.forEach((buf, i) => {
         const src = ctx.createBufferSource();
         src.buffer = buf;
-        src.connect(dest);
+        src.connect(master);
         src.start(starts[i]);
       });
     }
-    // Sound effects, made here: a whoosh into every cut, a hit on the last line.
     const sfx = (kind) => {
       const rate = ctx.sampleRate;
-      const len = Math.max(1, Math.floor(rate * (kind === 'boom' ? 0.7 : 0.3)));
+      const len = Math.max(1, Math.floor(rate * (kind === 'boom' ? 0.8 : kind === 'riser' ? 1.1 : 0.3)));
       const buf = ctx.createBuffer(1, len, rate);
       const data = buf.getChannelData(0);
       let last = 0;
       for (let i = 0; i < len; i++) {
         const x = i / len;
+        const noise = Math.random() * 2 - 1;
         if (kind === 'boom') {
-          const env = Math.exp(-4.2 * x);
-          data[i] = Math.sin(2 * Math.PI * (72 - 42 * x) * (i / rate)) * env * 0.7;
+          data[i] = Math.sin(2 * Math.PI * (74 - 44 * x) * (i / rate)) * Math.exp(-4.4 * x) * 0.7;
+        } else if (kind === 'riser') {
+          last = last * 0.8 + noise * 0.2;
+          data[i] = last * x * x * 0.32 + Math.sin(2 * Math.PI * (220 + 900 * x * x) * (i / rate)) * x * 0.05;
         } else {
-          const noise = Math.random() * 2 - 1;
-          last = last * 0.86 + noise * 0.14;
-          data[i] = last * Math.exp(-7 * x) * 0.5;
+          last = last * 0.84 + noise * 0.16;
+          data[i] = last * Math.sin(Math.PI * x) * 0.5;
         }
       }
       return buf;
     };
     const whoosh = sfx('whoosh');
     const boom = sfx('boom');
+    const riser = sfx('riser');
     starts.forEach((at, i) => {
       const src = ctx.createBufferSource();
       src.buffer = whoosh;
-      src.connect(dest);
+      src.connect(master);
       src.start(Math.max(ctx.currentTime, at - 0.14));
       if (i === starts.length - 1) {
+        const rise = ctx.createBufferSource();
+        rise.buffer = riser;
+        rise.connect(master);
+        rise.start(Math.max(ctx.currentTime, at - 1.1));
         const hit = ctx.createBufferSource();
         hit.buffer = boom;
-        hit.connect(dest);
+        hit.connect(master);
         hit.start(Math.max(ctx.currentTime, at));
       }
     });
 
-    const stream = canvas.captureStream(30);
+    const stream = canvas.captureStream(60);
     dest.stream.getAudioTracks().forEach(track => stream.addTrack(track));
-    const mime = window.MediaRecorder && MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm';
     if (!window.MediaRecorder) throw new Error('This browser cannot record a video.');
+    const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm';
     const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: Math.round((QUALITY[clipQuality()] || QUALITY['1080']).mbps * 1000000) });
     const chunks = [];
     rec.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
@@ -3068,8 +3257,14 @@ label{color:#b4bac5}
     rec.start();
     await new Promise(resolve => {
       const frame = () => {
-        const t = (Date.now() - began) / 1000;
-        drawAiFrame(g, { w, h, t, total, title: item.title, item, starts, spoken: item.commentary.spoken, story: item.story || null, music });
+        const t = Math.min(total, (Date.now() - began) / 1000);
+        drawAiFrame(sg, {
+          w: sharp.width, h: sharp.height, t, total, title: item.title, item,
+          starts, spoken: item.commentary.spoken, story: item.story || null, music,
+        });
+        g.imageSmoothingEnabled = true;
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(sharp, 0, 0, w, h);
         if (t >= total) { resolve(); return; }
         requestAnimationFrame(frame);
       };
