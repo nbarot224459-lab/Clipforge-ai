@@ -1708,6 +1708,7 @@ label{color:#b4bac5}
       autoSay('It picked “' + truncate(best.title || 'a video', 46) + '”. Writing the take…');
 
       const lines = autoScript(best, ch);
+      const clean = String(best.title || '').replace(/\s*[|–—].*$/, '').trim();
       const item = {
         id: uid(), kind: 'clip', idea: true, ideaText: best.title || found.topic, original: true, autoPicked: true,
         createdAt: nowIso(),
@@ -1718,22 +1719,28 @@ label{color:#b4bac5}
           views: best.views || 0, durationSec: best.durationSec || 0,
         },
         start: 0, end: 0, style: ch.style, format: ch.format, targetLen: ch.length,
-        hasTranscript: false, segments: [], score: 84, confidence: 0.82,
-        hook: lines[0], title: ideaTitle(lines[0]), description: '', tags: [],
+        hasTranscript: false, segments: [], score: 86, confidence: 0.84,
+        hook: lines[0], title: '', description: '', tags: [],
         status: 'review', scheduledAt: '', publishedAt: '', attempts: 0, lastError: '',
-        commentary: {
-          spoken: lines,
-          captions: [truncate(ideaTitle(lines[0]), 42).toUpperCase(), 'A MOMENT FROM YOUTUBE', 'AI VOICE · MADE WITH CLIPFORGE'],
-        },
+        commentary: { spoken: lines, captions: [] },
         decision: { verdict: 'review', reasons: [], at: nowIso() },
       };
-      state.items.unshift(item);
-      editIdeaItem(item);
-      item.status = 'review';
-      item.scheduledAt = '';
-      item.decision.verdict = 'review';
-      item.decision.reasons.unshift(best.reason || 'The AI picked this on YouTube.');
+      // Named after the pick, not after its first sentence, and built in one step
+      // so it can never slip onto the calendar before the approval.
+      item.title = truncate(clean ? 'The trick behind “' + clean + '”' : lines[0], 95);
+      item.tags = uniq(topKeywords([best.title || '', found.topic, lines[1] || ''], 8)
+        .map(t => t.replace(/\s+/g, ''))
+        .concat((STYLES[ch.style] || STYLES.best).tags, ['shorts', 'youtube', 'aivoice'])).slice(0, 10);
+      item.description = ideaDescription(item);
+      item.commentary.captions = [
+        truncate(item.title, 42).toUpperCase(),
+        truncate(String(lines[1] || '').replace(/[.?!]+$/, ''), 48).toUpperCase(),
+        'AI VOICE · ' + String(ch.name || 'CLIPFORGE').toUpperCase(),
+      ];
+      item.decision.reasons.push(best.reason || 'The AI picked this on YouTube.');
+      item.decision.reasons.push('The AI wrote the script, the voiceover, the captions, the title, the description and the tags, then rendered the video.');
       item.decision.reasons.push('Nothing posts until you press APPROVE — then it posts by itself at its slot.');
+      state.items.unshift(item);
       auto.used = auto.used.concat([best.videoId]).slice(-40);
       save();
       render();
@@ -1801,7 +1808,7 @@ label{color:#b4bac5}
     if (autoPreview && autoPreview.url) {
       const item = byId(autoPreview.id);
       const approved = item && item.status !== 'review' && item.status !== 'held';
-      parts.push(`<div class="panel" style="margin-top:12px"><div class="tag">BEFORE IT POSTS</div><h2>${esc(item ? item.title : 'The AI video')}</h2><p class="sub">${esc(!item ? 'The AI made this video.' : item.status === 'published' ? 'Posted — open it on your channel.' : approved ? 'Approved — it posts by itself at its slot.' : 'Watch it, then press APPROVE — that is the only tap.')}</p><video controls playsinline preload="metadata" src="${esc(autoPreview.url)}" style="width:100%;border-radius:10px;background:#0b0e13"></video><div class="actions">${item && item.status === 'review' ? `<button class="go" type="button" data-act="approve" data-id="${esc(autoPreview.id)}">APPROVE — POST IT AT ITS SLOT</button>` : ''}<a class="chip" href="${esc(autoPreview.url)}" download="clipforge-${esc(autoPreview.id)}.webm">SAVE THE VIDEO</a></div></div>`);
+      parts.push(`<div style="margin-top:12px"><div class="tag">BEFORE IT POSTS</div><h2>${esc(item ? item.title : 'The AI video')}</h2><p class="sub">${esc(!item ? 'The AI made this video.' : item.status === 'published' ? 'Posted — open it on your channel.' : approved ? 'Approved — it posts by itself at its slot.' : 'Watch it, then press APPROVE — that is the only tap.')}</p><video controls playsinline preload="metadata" src="${esc(autoPreview.url)}" style="width:100%;border-radius:10px;background:#0b0e13"></video><div class="actions">${item && item.status === 'review' ? `<button class="go" type="button" data-act="approve" data-id="${esc(autoPreview.id)}">APPROVE — POST IT AT ITS SLOT</button>` : ''}<a class="chip" href="${esc(autoPreview.url)}" download="clipforge-${esc(autoPreview.id)}.webm">SAVE THE VIDEO</a></div></div>`);
     }
     const pick = auto.pick;
     if (!pick) {
