@@ -3352,7 +3352,7 @@ label{color:#b4bac5}
         'Press <b>+ ADD USERS</b> under <b>Test users</b> and add the address printed on Google’s error page — that exact Gmail, no dots or spaces added — then Save.',
         'Wait 5–10 minutes (Google does not apply new testers instantly), then press <b>CONNECT YOUTUBE CHANNEL</b> here.',
       ],
-      note: 'If that account also shows in Test users on this page, it is almost certainly listed in a different Cloud project than the client ID — the number in step 1 is the one that counts. If the link says “Google Auth Platform not configured”, that is the wrong project too. Not sure which project owns the client? Create a fresh <b>Web application</b> OAuth client in the project where your email is already a test user, add the redirect URI, and paste the new client ID here — that always converges. Still blocked after 10 minutes? Publish the app (same Audience page → <b>Publish app</b>): Google then warns once that the app is unverified and lets you continue, and the weekly reconnect stops. A Testing app is capped at 100 testers, and Google ends a Testing sign-in after 7 days.',
+      note: 'If that account also shows in Test users on this page, it is almost certainly listed in a different Cloud project than the client ID — the number in step 1 is the one that counts. If the link says “Google Auth Platform not configured”, that is the wrong project too. Not sure which project owns the client? Create a fresh <b>Web application</b> OAuth client in the project where your email is already a test user, add the redirect URI, and paste the new client ID here — that always converges. Still blocked after 10 minutes? Google now blocks new YouTube permissions for External projects even for listed testers — switch to <b>Personal mode</b> (the “This app is blocked” fix). Your External project cannot be turned into a Personal one, so the extra project is expected. A Testing app is capped at 100 testers, and Google ends a Testing sign-in after 7 days.',
       link: 'https://console.cloud.google.com/apis/credentials/consent',
     },
     redirect: {
@@ -3389,7 +3389,7 @@ label{color:#b4bac5}
         'Approve both YouTube permissions on Google’s screen, then come back here.',
         'Nothing is lost — clips, schedules and post text stay on this device. Only the permission is renewed.',
       ],
-      note: 'If it stops every week, that is Google’s Testing-mode limit, not this app. Publishing the Cloud project to “In production” removes it, but Google wants a verification review for the upload permission — reconnecting weekly is simpler for personal use.',
+      note: 'If it stops every week, that is Google’s Testing-mode limit, not this app. A <b>Personal mode</b> app has no weekly expiry and no review — see the “This app is blocked” fix; that is the way out for a personal app.',
       link: 'https://myaccount.google.com/permissions',
     },
     code: {
@@ -3435,6 +3435,33 @@ label{color:#b4bac5}
       ],
       note: '',
       link: 'https://console.cloud.google.com/apis/credentials/consent',
+    },
+    blocked: {
+      label: '“This app is blocked”',
+      title: 'Google blocks new YouTube permissions for “External” apps',
+      plain: 'A Google Cloud app set to External is hard-blocked before the consent screen: “This app is blocked”, no code, no way to continue — even when your account is a test user, the app is published and the YouTube scopes are declared. Google’s own route for an app only you use is Personal mode, which is never blocked and needs no review.',
+      steps: [
+        'Open the <a href="https://console.cloud.google.com/auth/overview/personal" target="_blank" rel="noopener">Personal mode page</a>. It creates its own project (named personal-mode-app) and the OAuth client in one step — your existing External project cannot be switched, so this new one is expected.',
+        'Application type → <b>Web application</b>, and paste this exact redirect URI:',
+        '{uri}',
+        'In that new project enable <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a> — Personal mode does not turn it on for you.',
+        'Copy the client ID it shows and paste it in the box here — not your old External one.',
+        'Press <b>CONNECT</b> signed in with <b>the same Google Account that created it</b>: a Personal mode app answers only its creator.',
+      ],
+      note: 'Personal mode has no verification, no “unverified app” screen and no weekly reconnect. If Google says “client_user_mismatch” afterwards, you signed in with another account — that is the “wrong Google Account” fix.',
+      link: 'https://console.cloud.google.com/auth/overview/personal',
+    },
+    personal: {
+      label: 'client_user_mismatch — wrong Google Account',
+      title: 'A Personal mode app only answers the account that created it',
+      plain: 'This client ID belongs to a Personal mode app, and Google only lets the Google Account that created it use it. Any other account gets client_user_mismatch before the consent screen.',
+      steps: [
+        'Connect again and pick the Google Account that created the Personal mode app — the one you were signed in with on the Personal mode page.',
+        'If that account is not on this phone, add it first: Chrome → your profile picture → <b>Add account</b>, then press <b>CONNECT</b> again.',
+        'If you meant a different account, create the Personal mode app with that account instead and paste its client ID here.',
+      ],
+      note: '',
+      link: 'https://console.cloud.google.com/auth/overview/personal',
     },
     scope: {
       label: 'YouTube permissions are missing',
@@ -3519,6 +3546,8 @@ label{color:#b4bac5}
     if (/unauthorized_client/.test(text)) return 'client';
     if (/admin_policy_enforced|admin policy|admin_policy/.test(text)) return 'workspace';
     if (/org_internal/.test(text)) return 'org';
+    if (/client_user_mismatch|client user mismatch/.test(text)) return 'personal';
+    if (/this app is blocked|app is blocked|has been blocked/.test(text)) return 'blocked';
     if (/invalid_scope|insufficient_scope|not enabled|accessnotconfigured/.test(text)) return 'scope';
     if (/youtubesignuprequired|no youtube channel/.test(text)) return 'channel';
     if (/quotaexceeded|quota exceeded/.test(text)) return 'quota';
@@ -4019,7 +4048,7 @@ label{color:#b4bac5}
   }
 
   function ytTroubleHtml() {
-    const keys = ['testing', 'redirect', 'client', 'expired'];
+    const keys = ['blocked', 'personal', 'testing', 'redirect', 'client', 'expired'];
     return `<div class="yt-trouble">
       <div class="yt-trouble-head"><b>Google showed you an error page?</b><button type="button" class="ghost small" data-act="yt-trouble">${ytPickOpen ? 'HIDE' : 'FIND THE FIX'}</button></div>
       ${ytPickOpen ? `<p class="note">If Google blocked you, it never sent you back here — Clipforge never saw the error. Pick the page Google showed and the exact fix appears above, in plain words.</p>
@@ -4059,13 +4088,13 @@ label{color:#b4bac5}
         <div class="actions"><button type="button" class="ghost small" data-act="yt-forget">FORGET THIS CHANNEL</button></div>`
       : '';
     box.innerHTML = errHtml + memory + `<p class="sub">${yt.clientId ? 'One tap authorises this browser to upload to your own channel. Nothing goes anywhere except YouTube.' : 'This takes about three minutes, once. A browser can only upload to your channel with its own Google OAuth client — that is the part that replaces a server.'}</p>
-      ${yt.clientId ? '' : `<ol class="yt-steps">
-        <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> and create a project — any name.</li>
-        <li>Enable <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li>
-        <li>OAuth consent screen → External → add your own Gmail under <b>Test users</b>.</li>
-        <li>Credentials → Create credentials → OAuth client ID → <b>Web application</b>.</li>
-        <li>Add this exact redirect URI, then press Connect:<br><code>${esc(uri || 'open the hosted link to get one')}</code>${uri ? ' <button type="button" class="ghost small" data-act="yt-copy-uri">COPY</button>' : ''}</li>
-        <li>Paste the client ID below.</li>
+      ${yt.clientId ? '' : `<p class="note">Google now blocks new YouTube permissions for “External” Google Cloud apps — even with your Gmail added under <b>Test users</b>. For an app only you use, use <b>Personal mode</b>: one page creates the project and the client, with no review and no “unverified app” screen.</p>
+      <ol class="yt-steps">
+        <li>Open the <a href="https://console.cloud.google.com/auth/overview/personal" target="_blank" rel="noopener">Personal mode page</a> and press <b>Continue</b> — it makes a new project named <b>personal-mode-app</b>. (An existing External project cannot be switched to Personal mode, so this new project is expected.)</li>
+        <li>In that new project enable <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li>
+        <li>Back on the Personal mode page: Application type → <b>Web application</b> → add this exact redirect URI:<br><code>${esc(uri || 'open the hosted link to get one')}</code>${uri ? ' <button type="button" class="ghost small" data-act="yt-copy-uri">COPY</button>' : ''}</li>
+        <li>Press <b>Create</b> — it shows the client ID. Copy it.</li>
+        <li>Paste it below and press <b>CONNECT</b> signed in with the same Google Account that created it (Personal mode only answers its creator).</li>
       </ol>`}
       <label for="ytClientId">OAuth client ID</label>
       <input id="ytClientId" value="${esc(yt.clientId || '')}" placeholder="1234567890-abc123.apps.googleusercontent.com" autocomplete="off" spellcheck="false">
