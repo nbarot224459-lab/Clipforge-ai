@@ -485,7 +485,7 @@ label{color:#b4bac5}
     <div class="panel">
       <div class="tag">AI PRODUCER · AUTOMATIC</div>
       <h2>The AI picks what to post</h2>
-      <p class="sub">It looks at YouTube with your channel, picks the video people are watching most, writes a hook and a short story, and renders the clip with our own engine — a moving shot, the hook landing word by word, the AI voice and animated captions — at no cost. Then the title and tags, and it waits here. <b>Nothing posts until you press APPROVE</b> — after that it uploads by itself at its slot, with no file to pick.</p>
+      <p class="sub">It looks at YouTube with your channel, picks the video people are watching most, writes a hook and a short story, and renders the clip with our own engine — a blocky story room, each line typed into a speech bubble as the AI voice says it — at no cost. Then the title and tags, and it waits here. <b>Nothing posts until you press APPROVE</b> — after that it uploads by itself at its slot, with no file to pick.</p>
       <div class="actions"><button class="primary" id="autoToggle" type="button" data-act="auto-toggle">TURN THE AI PRODUCER ON</button><button class="ghost" type="button" data-act="auto-now">MAKE ONE NOW</button></div>
       <label for="autoTopic">Topic to watch on YouTube <span class="hint">optional · empty means your channel</span></label>
       <input id="autoTopic" placeholder="speedruns, games, highlights…" autocomplete="off">
@@ -506,7 +506,7 @@ label{color:#b4bac5}
       <h2>What happens without you</h2>
       <div class="stack">
         <div class="step"><b>1</b><span>With Autopilot on, it looks at YouTube on your schedule and picks the video with the most views per day for your topic.</span></div>
-        <div class="step"><b>2</b><span>It writes a hook and a story and renders the clip with our own engine — a moving shot, the hook landing word by word, the AI voice and animated captions — then the title, description and tags.</span></div>
+        <div class="step"><b>2</b><span>It writes a hook and a story and renders the clip with our own engine — two blocky characters, the line typed into a speech bubble as the AI voice says it — then the title, description and tags.</span></div>
         <div class="step"><b>3</b><span>Everything waits above. Press <b>APPROVE</b> — that is the only tap, and nothing posts without it.</span></div>
         <div class="step"><b>4</b><span>At its slot it uploads by itself from the copy kept on this phone. If the tab was closed, it posts on the next open.</span></div>
       </div>
@@ -2484,49 +2484,155 @@ label{color:#b4bac5}
     return out;
   }
 
+  function frameRoundBox(g, x, y, wid, hei, r) {
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.arcTo(x + wid, y, x + wid, y + hei, r);
+    g.arcTo(x + wid, y + hei, x, y + hei, r);
+    g.arcTo(x, y + hei, x, y, r);
+    g.arcTo(x, y, x + wid, y, r);
+    g.closePath();
+  }
+
+  // A blocky character, in the flat style story reels use: a box head, a box
+  // body, square arms and legs, a face that moves with the voice, and a name.
+  function framePerson(g, x, y, u, opts) {
+    const head = u * 0.86;
+    const bodyW = u * 0.9;
+    const bodyH = u * 1.05;
+    const legH = u * 0.7;
+    const feetY = y - opts.bob;
+    const torsoTop = feetY - legH - bodyH;
+    const headTop = torsoTop - head;
+    g.save();
+    g.translate(x, 0);
+    g.fillStyle = '#1f2630';
+    g.fillRect(-bodyW * 0.34, feetY - legH, bodyW * 0.26, legH);
+    g.fillRect(bodyW * 0.08, feetY - legH, bodyW * 0.26, legH);
+    g.fillStyle = opts.shirt;
+    g.fillRect(-bodyW / 2, torsoTop, bodyW, bodyH);
+    g.fillRect(-bodyW / 2 - u * 0.2, torsoTop + bodyH * 0.08, u * 0.2, bodyH * 0.62);
+    g.fillRect(bodyW / 2, torsoTop + bodyH * 0.08, u * 0.2, bodyH * 0.62);
+    g.fillStyle = opts.skin;
+    g.fillRect(-head / 2, headTop, head, head);
+    g.fillStyle = '#171c23';
+    g.fillRect(-head * 0.26, headTop + head * 0.34, head * 0.14, head * 0.16);
+    g.fillRect(head * 0.12, headTop + head * 0.34, head * 0.14, head * 0.16);
+    const open = opts.talking ? 0.55 + 0.45 * Math.abs(Math.sin(opts.time * 9)) : 1;
+    g.fillRect(-head * 0.2, headTop + head * 0.62, head * 0.4 * open, head * 0.09);
+    const label = String(opts.name || '');
+    g.textAlign = 'center';
+    g.font = '700 ' + Math.round(u * 0.2) + 'px Inter, Arial, sans-serif';
+    const wide = g.measureText(label).width + u * 0.16;
+    g.fillStyle = 'rgba(9,12,17,0.9)';
+    g.fillRect(-wide / 2, headTop - u * 0.34, wide, u * 0.26);
+    g.fillStyle = '#c7ff62';
+    g.fillText(label, 0, headTop - u * 0.32);
+    g.textAlign = 'left';
+    g.restore();
+  }
+
   function drawAiFrame(g, o) {
     const w = o.w, h = o.h, t = o.t, pad = Math.round(Math.min(w, h) * 0.06);
-    const beat = 1 - Math.min(1, Math.max(0, (t % 1.4) / 1.4));
+    let idx = -1;
+    for (let i = 0; i < o.starts.length; i++) if (t >= o.starts[i]) idx = i;
+    const line = idx >= 0 ? String(o.spoken[idx] || '') : '';
+    const since = idx >= 0 ? Math.max(0, t - o.starts[idx]) : 0;
+    const speaker = idx % 2 === 0 ? 'left' : 'right';
 
-    // Our own engine: nothing here is bought. A slow camera push-in and drift
-    // keep every frame moving, so it reads as video, not as a card.
     g.save();
-    const zoom = 1 + 0.05 * Math.min(1, t / Math.max(1, o.total));
+    const zoom = 1 + 0.035 * Math.min(1, t / Math.max(1, o.total));
     g.translate(w / 2, h / 2);
     g.scale(zoom, zoom);
-    g.translate(-w / 2, -h / 2 + Math.sin(t * 0.6) * h * 0.004);
+    g.translate(-w / 2, -h / 2);
+    g.textBaseline = 'top';
 
-    const bg = g.createLinearGradient(0, 0, w, h);
-    bg.addColorStop(0, '#0a0d12');
-    bg.addColorStop(0.55, '#0c1116');
-    bg.addColorStop(1, '#10180f');
-    g.fillStyle = bg;
+    // The room: a wall, a window, and a floor that runs to the bottom.
+    const wall = g.createLinearGradient(0, 0, 0, h);
+    wall.addColorStop(0, '#141b25');
+    wall.addColorStop(0.55, '#101720');
+    wall.addColorStop(1, '#0a0e14');
+    g.fillStyle = wall;
     g.fillRect(-w, -h, w * 3, h * 3);
 
-    const glowX = w * (0.5 + 0.28 * Math.sin(t * 0.5));
-    const glowY = h * (0.3 + 0.12 * Math.cos(t * 0.4));
-    const glow = g.createRadialGradient(glowX, glowY, 0, glowX, glowY, w * 0.9);
-    glow.addColorStop(0, 'rgba(199,255,98,' + (0.22 + 0.08 * beat).toFixed(3) + ')');
-    glow.addColorStop(0.45, 'rgba(199,255,98,0.05)');
+    const floorY = h * 0.7;
+    g.fillStyle = '#080b10';
+    g.fillRect(-w, floorY, w * 3, h * 2);
+
+    const glowX = w * (0.5 + 0.2 * Math.sin(t * 0.5));
+    const glow = g.createRadialGradient(glowX, h * 0.42, 0, glowX, h * 0.42, w * 1.1);
+    glow.addColorStop(0, 'rgba(199,255,98,0.13)');
     glow.addColorStop(1, 'rgba(199,255,98,0)');
     g.fillStyle = glow;
     g.fillRect(0, 0, w, h);
 
-    g.save();
-    g.globalAlpha = 0.1;
-    g.fillStyle = '#c7ff62';
-    g.rotate(-0.35);
-    for (let i = 0; i < 3; i++) {
-      const sx = ((t * w * 0.16) + i * w * 0.42) % (w * 1.6) - w * 0.3;
-      g.fillRect(sx, -h, Math.max(6, w * 0.012), h * 3);
+    g.strokeStyle = 'rgba(199,255,98,0.18)';
+    g.lineWidth = Math.max(2, w * 0.0025);
+    for (let i = -4; i <= 7; i++) {
+      g.beginPath();
+      g.moveTo(w * 0.5 + i * w * 0.08, floorY);
+      g.lineTo(w * 0.5 + i * w * 0.2, h);
+      g.stroke();
     }
-    g.restore();
+    g.beginPath();
+    g.moveTo(0, floorY);
+    g.lineTo(w, floorY);
+    g.strokeStyle = 'rgba(255,255,255,0.2)';
+    g.stroke();
 
-    g.textBaseline = 'top';
+    const wx = w * 0.66, wy = h * 0.2, ww = w * 0.22, wh = h * 0.15;
+    g.fillStyle = 'rgba(199,255,98,' + (0.12 + 0.04 * Math.sin(t * 0.9)).toFixed(3) + ')';
+    g.fillRect(wx, wy, ww, wh);
+    g.strokeStyle = 'rgba(255,255,255,0.24)';
+    g.strokeRect(wx, wy, ww, wh);
+    g.beginPath();
+    g.moveTo(wx + ww / 2, wy);
+    g.lineTo(wx + ww / 2, wy + wh);
+    g.moveTo(wx, wy + wh / 2);
+    g.lineTo(wx + ww, wy + wh / 2);
+    g.stroke();
+
+    // Two blocky characters; the line decides who talks.
+    const u = Math.round(h * 0.082);
+    const bob = Math.sin(t * 2.4) * h * 0.004;
+    const other = o.item && o.item.source && o.item.source.channel
+      ? truncate(String(o.item.source.channel).toUpperCase(), 11)
+      : 'THEM';
+    framePerson(g, w * 0.24, floorY + h * 0.02, u, { name: 'YOU', shirt: '#c7ff62', skin: '#e8b98f', bob, time: t, talking: idx >= 0 && speaker === 'left' });
+    framePerson(g, w * 0.76, floorY + h * 0.02, u, { name: other, shirt: '#ff9a62', skin: '#c9926a', bob: -bob, time: t, talking: idx >= 0 && speaker === 'right' });
+
+    // The line lands in a speech bubble, typed as the voice says it.
+    if (line) {
+      g.textAlign = 'left';
+      g.font = '700 ' + Math.round(w * 0.036) + 'px Inter, Arial, sans-serif';
+      const typed = line.slice(0, Math.max(0, Math.floor(since * 26)));
+      const words = wrapWords(g, typed || ' ', w * 0.66, Math.round(w * 0.048));
+      const widest = words.reduce((m, word) => Math.max(m, word.x), 0);
+      const boxW = Math.min(w - pad * 1.4, Math.max(w * 0.42, widest + w * 0.1));
+      const boxH = (words.length ? words[words.length - 1].y : 0) + w * 0.105;
+      const boxX = speaker === 'left' ? w * 0.08 : w - boxW - w * 0.08;
+      const boxY = h * 0.34;
+      g.globalAlpha = Math.min(1, since / 0.25);
+      g.fillStyle = '#f6f8fb';
+      frameRoundBox(g, boxX, boxY, boxW, boxH, w * 0.03);
+      g.fill();
+      const tailX = speaker === 'left' ? boxX + boxW * 0.3 : boxX + boxW * 0.7;
+      g.beginPath();
+      g.moveTo(tailX - w * 0.02, boxY + boxH - 2);
+      g.lineTo(tailX + w * 0.02, boxY + boxH - 2);
+      g.lineTo(tailX, boxY + boxH + w * 0.035);
+      g.closePath();
+      g.fill();
+      g.fillStyle = '#0c1017';
+      words.forEach(word => g.fillText(word.word, boxX + w * 0.045 + word.x, boxY + w * 0.045 + word.y));
+      g.globalAlpha = 1;
+    }
+
+    // The hook across the top, its words landing one by one.
     g.textAlign = 'left';
     g.fillStyle = '#c7ff62';
     g.font = '700 ' + Math.round(w * 0.026) + 'px Inter, Arial, sans-serif';
-    g.fillText('AI TAKE · CLIPFORGE', pad, pad);
+    g.fillText('AI STORY · CLIPFORGE', pad, pad);
 
     g.textAlign = 'right';
     g.fillStyle = '#8b93a1';
@@ -2534,53 +2640,23 @@ label{color:#b4bac5}
     g.fillText(o.item.idea ? 'FROM AN IDEA' : fmtStamp(o.item.start) + '–' + fmtStamp(o.item.end), w - pad, pad);
     g.textAlign = 'left';
 
-    // The hook lands word by word, each rising into place.
     g.fillStyle = '#f5f7fa';
-    g.font = '800 ' + Math.round(w * 0.072) + 'px Inter, Arial, sans-serif';
-    const title = wrapWords(g, o.title, w - pad * 2, Math.round(w * 0.085));
-    const titleShow = Math.min(1, t / 1.2) * title.length;
+    g.font = '800 ' + Math.round(w * 0.06) + 'px Inter, Arial, sans-serif';
+    const title = wrapWords(g, o.title, w - pad * 2, Math.round(w * 0.07));
+    const show = Math.min(1, t) * title.length;
     title.forEach((word, i) => {
-      if (i >= titleShow) return;
-      const rise = Math.max(0, 1 - (titleShow - i));
+      if (i >= show) return;
+      const rise = Math.max(0, 1 - (show - i));
       g.globalAlpha = Math.min(1, 1 - rise);
-      g.fillText(word.word, pad + word.x, h * 0.15 + word.y + rise * h * 0.03);
+      g.fillText(word.word, pad + word.x, h * 0.085 + word.y + rise * h * 0.02);
     });
     g.globalAlpha = 1;
-
-    let idx = -1;
-    for (let i = 0; i < o.starts.length; i++) if (t >= o.starts[i]) idx = i;
-    const line = idx >= 0 ? o.spoken[idx] : '';
-    const since = idx >= 0 ? Math.max(0, t - o.starts[idx]) : 0;
-    if (line) {
-      // The caption box slides up and its words appear with the voice.
-      const slide = Math.min(1, since / 0.45);
-      const boxY = h * 0.5 + (1 - slide) * h * 0.08;
-      g.globalAlpha = slide;
-      g.fillStyle = 'rgba(14,17,23,0.92)';
-      g.fillRect(pad - 10, boxY - 14, w - pad * 2 + 20, h * 0.3);
-      g.strokeStyle = 'rgba(199,255,98,0.45)';
-      g.lineWidth = 2;
-      g.strokeRect(pad - 10, boxY - 14, w - pad * 2 + 20, h * 0.3);
-      g.fillStyle = '#c7ff62';
-      g.font = '700 ' + Math.round(w * 0.028) + 'px Inter, Arial, sans-serif';
-      g.fillText('AI VOICE', pad, boxY);
-      g.font = '600 ' + Math.round(w * 0.04) + 'px Inter, Arial, sans-serif';
-      const caption = wrapWords(g, line, w - pad * 2 - 10, Math.round(w * 0.052));
-      const totalWords = String(line).split(/\s+/).filter(Boolean).length;
-      const shown = Math.ceil(totalWords * Math.min(1, since / 1.4));
-      g.fillStyle = '#e8ecf2';
-      caption.forEach((word, i) => {
-        if (i >= shown) return;
-        g.fillText(word.word, pad + word.x, boxY + h * 0.05 + word.y);
-      });
-      g.globalAlpha = 1;
-    }
 
     g.fillStyle = '#7c8390';
     g.font = '600 ' + Math.round(w * 0.022) + 'px Inter, Arial, sans-serif';
     g.fillText(o.item.idea ? 'MADE WITH CLIPFORGE · AI VOICE' : 'SOURCE · ' + truncate(o.item.source.channel + ' — ' + o.item.source.title, 64), pad, h - h * 0.155);
     g.fillStyle = '#c7ff62';
-    g.fillText(o.item.idea ? 'YOUR OWN VIDEO · NO FOOTAGE USED' : 'FULL STREAM LINKED IN THE POST', pad, h - h * 0.125);
+    g.fillText(o.item.idea ? 'YOUR OWN STORY · NO FOOTAGE USED' : 'FULL STREAM LINKED IN THE POST', pad, h - h * 0.125);
 
     const barY = h - h * 0.085;
     g.fillStyle = 'rgba(255,255,255,0.10)';
