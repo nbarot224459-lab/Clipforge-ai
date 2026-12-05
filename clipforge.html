@@ -462,13 +462,11 @@ label{color:#b4bac5}
     <div class="panel" id="ideaPanel">
       <div class="tag">MAKE A VIDEO FROM AN IDEA</div>
       <h2>Type an idea, get the video</h2>
-      <p class="sub">Write a sentence or the whole script and the bot does the rest: it writes the script, voices it, edits the captions, title, description and tags, makes the video right here, and slots it into your calendar — your own title cards, no footage from anyone else.</p>
+      <p class="sub">Type one sentence — or the whole script — and the app does the rest itself: it writes a real 16-beat story with two characters, makes its own beat, draws big captions, the title, description and tags, renders about 55 seconds right here, and slots it into your calendar. No robot voice and no footage from anyone else.</p>
       <label for="ideaInput">Your idea</label>
       <textarea id="ideaInput" rows="3" placeholder="Why most people quit at week three — and the one habit that fixes it..."></textarea>
-      <label for="ideaScript">What the AI voice says <span class="hint">optional · one sentence per line · leave it empty and the app writes it</span></label>
+      <label for="ideaScript">The script <span class="hint">optional · NOOB: / GUEST: one line each · leave it empty and the app writes all sixteen beats</span></label>
       <textarea id="ideaScript" rows="4" placeholder="Leave empty and the app writes the script from your idea."></textarea>
-      <div class="label">AI voice <span class="hint">hear a few, then use the one you like</span></div>
-      <div class="voicebox" id="ideaVoices"></div>
       <div class="label">Clip quality <span class="hint">higher looks sharper and takes longer</span></div>
       <div class="quality" id="ideaQuality"></div>
       <div class="actions">
@@ -477,7 +475,7 @@ label{color:#b4bac5}
       </div>
       <div class="result" id="ideaStatus"></div>
       <div id="ideaPreview"></div>
-      <p class="note">The video is yours: the AI reads the script over your own title cards and captions. It also lands in the Editor, so you can schedule or publish it like any other post.</p>
+      <p class="note">The video is yours: the app writes sixteen beats, makes the beat and the big captions itself, and renders about 55 seconds — no robot voice, no footage from anyone else. It also lands in the Editor, so you can schedule or publish it like any other post.</p>
     </div>
   </section>
 
@@ -2990,8 +2988,9 @@ label{color:#b4bac5}
     let total = 0;
     if (music) {
       const beats = (item.story && item.story.length) ? item.story : item.commentary.spoken.map(text => ({ text }));
-      starts = beats.map((_, i) => 1 + i * 2.6);
-      total = 1.2 + beats.length * 2.6 + 0.8;
+      const spacing = item.beatSec && item.beatSec > 1 ? item.beatSec : 2.6;
+      starts = beats.map((_, i) => 1 + i * spacing);
+      total = 1.2 + beats.length * spacing + 0.8;
     } else {
       let at = ctx.currentTime + 0.5;
       buffers.forEach(buf => { starts.push(at); at += buf.duration + 0.35; });
@@ -3128,6 +3127,32 @@ label{color:#b4bac5}
     return out.slice(0, 8);
   }
 
+  // A whole story from your own idea: sixteen beats, two characters, written
+  // here so the clip runs about 55 seconds on its own.
+  function ideaScript(idea, ch) {
+    const premise = truncate(String(idea || '').replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, ''), 96) || 'a normal round';
+    const lesson = storyLesson(premise, String(ch.auto.topic || ''));
+    const lines = [
+      { who: 'you', text: 'This is a Roblox story: ' + premise + '.', emotion: 'surprised', action: 'enter' },
+      { who: 'them', text: 'That is not how it happened.', emotion: 'neutral' },
+      { who: 'you', text: 'It is exactly how it happened.', emotion: 'happy' },
+      { who: 'them', text: 'Then show me. Start at the beginning.', emotion: 'surprised' },
+      { who: 'you', text: 'It started like a normal day in the game.', emotion: 'neutral' },
+      { who: 'them', text: 'Normal days never stay normal.', emotion: 'worried' },
+      { who: 'you', text: 'Then everything went wrong at once.', emotion: 'worried', action: 'step' },
+      { who: 'them', text: 'What did you do?', emotion: 'surprised' },
+      { who: 'you', text: 'I panicked, and I did the first thing I could.', emotion: 'worried' },
+      { who: 'them', text: 'And it made it worse.', emotion: 'neutral' },
+      { who: 'you', text: 'It made it so much worse.', emotion: 'sad' },
+      { who: 'them', text: 'So what saved you?', emotion: 'neutral' },
+      { who: 'you', text: lesson, emotion: 'happy', action: 'gesture' },
+      { who: 'them', text: 'That actually works?', emotion: 'surprised' },
+      { who: 'you', text: 'Every time. I tested it twice.', emotion: 'happy' },
+      { who: 'you', text: 'Try it in your next round — then tell me what happened.', emotion: 'happy', action: 'point' },
+    ];
+    return { title: truncate(idea ? String(idea).trim() : 'A Roblox story', 92), lines, cast: { you: 'NOOB', them: 'GUEST' } };
+  }
+
   function ideaLines(idea, ch) {
     const sentences = splitScript(idea);
     if (sentences.length >= 3) return sentences.slice(0, 8);
@@ -3196,9 +3221,10 @@ label{color:#b4bac5}
       return;
     }
     const ch = state.channel;
-    const lines = written ? splitScript(written) : ideaLines(idea, ch);
+    const auto = written ? null : ideaScript(idea, ch);
+    const lines = written ? splitScript(written) : auto.lines.map(beat => beat.text);
     if (!lines.length) { if (status) status.textContent = 'Could not turn that into a script — add a sentence or two.'; return; }
-    if (scriptBox && !written) scriptBox.value = lines.join('\n');
+    if (scriptBox && !written) scriptBox.value = lines.map((text, i) => (i % 2 ? 'GUEST: ' : 'NOOB: ') + text).join('\n');
 
     const kws = topKeywords([idea || written], 6);
     const item = {
@@ -3209,9 +3235,12 @@ label{color:#b4bac5}
       hook: lines[0], title: ideaTitle(idea || written), description: '',
       tags: uniq(kws.concat((STYLES[ch.style] || STYLES.best).tags, ['shorts', 'idea', 'aivoice'])).slice(0, 12),
       status: 'review', scheduledAt: '', publishedAt: '', attempts: 0, lastError: '',
+      story: auto ? auto.lines : lines.map((text, i) => ({ who: i % 2 ? 'them' : 'you', text, emotion: storyEmotion(text) })),
+      beatSec: Math.max(2.2, (55 - 2) / Math.max(1, lines.length)),
+      cast: auto ? auto.cast : { you: 'NOOB', them: 'GUEST' },
       commentary: {
         spoken: lines,
-        captions: [truncate(ideaTitle(idea || written), 42).toUpperCase(), 'AN IDEA IN ' + ch.length + ' SECONDS', 'AI VOICE · MADE WITH CLIPFORGE'],
+        captions: [truncate(ideaTitle(idea || written), 42).toUpperCase(), 'A STORY IN 55 SECONDS', 'MADE WITH CLIPFORGE'],
       },
       decision: { verdict: 'review', reasons: ['Made from your idea — say OK before it posts.'], at: nowIso() },
     };
@@ -3222,28 +3251,18 @@ label{color:#b4bac5}
 
     aiRendering = true;
     try {
-      const lib = await loadAi();
-      if (!lib) throw new Error('the AI voice could not load — open the hosted link with a network');
-      const voiceId = aiVoiceId();
-      const wavs = [];
-      for (let i = 0; i < lines.length; i++) {
-        if (status) status.textContent = 'Writing the AI voice ' + (i + 1) + ' of ' + lines.length + '…';
-        wavs.push(await lib.predict({ text: lines[i], voiceId }, p => {
-          if (status && p && p.total) status.textContent = 'Downloading the voice model once — ' + Math.round((p.loaded / p.total) * 100) + '%.';
-        }));
-      }
-      if (status) status.textContent = 'Rendering your video — keep this screen open…';
-      const made = await aiRecord(item, wavs);
+      if (status) status.textContent = 'Rendering your 55-second story — the beat, the room and the captions are made here…';
+      const made = await aiRecord(item, []);
       if (ideaMade && ideaMade.url) URL.revokeObjectURL(ideaMade.url);
       ideaMade = { itemId: item.id, url: made.url, blob: made.blob };
-      item.aiClip = { voiceId, bytes: made.blob.size, madeAt: nowIso() };
+      item.aiClip = { voiceId: '', bytes: made.blob.size, madeAt: nowIso() };
       save();
       renderIdeaPanel();
       if (status) {
         const where = item.status === 'scheduled' && item.scheduledAt
           ? ' It is on your calendar for ' + fmtDay(item.scheduledAt) + ' ' + fmtClock(item.scheduledAt) + '.'
           : ' It waits for your OK in the Editor.';
-        status.textContent = 'The bot wrote the script, voiceover, captions, title, description and tags, then made the video — ' + made.w + '×' + made.h + ' · ' + (made.blob.size / 1048576).toFixed(1) + ' MB.' + where;
+        status.textContent = 'The app wrote the 16-beat script, made the beat and rendered it — ' + made.w + '×' + made.h + ' · ' + (made.blob.size / 1048576).toFixed(1) + ' MB, about 55 seconds.' + where;
       }
       toast('Your idea is a video ✓');
     } catch (err) {
