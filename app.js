@@ -979,17 +979,41 @@
     return { topic, best, all: useful.slice(0, 8) };
   }
 
+  // The script writer: a real short script for the clip. Two people, a hook,
+  // the setup, the turn, the twist and a punchline — every line carries who
+  // says it, how they feel and what they do, so the renderer can stage it.
+  function storyLesson(thing, topic) {
+    const ideas = [
+      'The fix was smaller than the problem: I changed one thing, not all of them.',
+      'I stopped trying to do it perfectly and just did it once, slowly.',
+      'I did the boring part first — that turned out to be the whole trick.',
+      'I asked someone instead of guessing, and that saved me an hour.',
+      'I kept the one step that worked and dropped everything else.',
+      'I gave it one more go instead of a new plan.',
+    ];
+    let h = 7;
+    for (const c of (thing + ' ' + topic)) h = (h * 31 + c.charCodeAt(0)) % 100003;
+    return ideas[h % ideas.length];
+  }
+
   function autoScript(pick, ch) {
-    const title = String(pick.title || '').replace(/\s*[|–—].*$/, '').trim();
-    const days = pick.publishedAt ? Math.max(1, Math.round((Date.now() - new Date(pick.publishedAt).getTime()) / 86400000)) : 0;
-    return [
-      (pick.channel || 'A channel') + ' just posted the moment everyone is replaying.',
-      (title ? '“' + truncate(title, 90) + '” ' : 'It ') + 'is the whole trick: open on the thing that happens, never on an intro.',
-      (days ? 'It is ' + days + ' day' + (days === 1 ? '' : 's') + ' old and already at ' + fmtCount(pick.views || 0) + ' views.' : 'It is already at ' + fmtCount(pick.views || 0) + ' views.'),
-      'The first second shows the stakes. Nothing is teased for later, and no one says “welcome back”.',
-      'If you want the same result, do that: open on the moment, say what is at stake, then let it play.',
-      'That is the whole take — ' + ch.length + ' seconds, no filler.',
-    ].slice(0, 6);
+    const clean = String((pick && pick.title) || '').replace(/\s*[|–—].*$/, '').replace(/[“”"]/g, '').replace(/#\w+/g, '').trim();
+    const topic = String(ch.auto.topic || '').trim();
+    const thing = truncate(clean || topic || 'this', 58);
+    const who = String((pick && pick.channel) || '').trim();
+    const lesson = storyLesson(thing, topic);
+    const said = thing.replace(/[.!?]+$/, '');
+    const lines = [
+      { who: 'you', text: 'Okay — everyone keeps telling me “' + said + '” is impossible.', emotion: 'surprised', action: 'enter' },
+      { who: 'them', text: who ? who + ' made this look easy. It is not.' : 'Because it is. We tried it and it fell apart.', emotion: 'worried' },
+      { who: 'you', text: 'So I tried it a different way.', emotion: 'happy' },
+      { who: 'them', text: 'Wait — that actually worked?', emotion: 'surprised', action: 'step' },
+      { who: 'you', text: 'Not at first. Everything broke on the second try.', emotion: 'worried' },
+      { who: 'them', text: 'Then what changed?', emotion: 'neutral' },
+      { who: 'you', text: lesson, emotion: 'happy', action: 'gesture' },
+      { who: 'you', text: 'Try it once today — then tell me what happened.', emotion: 'happy', action: 'point' },
+    ];
+    return { title: truncate('“' + thing + '” — the part nobody tells you', 95), lines };
   }
 
   function autoSay(text) {
@@ -1046,7 +1070,8 @@
       render();
       autoSay('It picked “' + truncate(best.title || 'a video', 46) + '”. Writing the take…');
 
-      const lines = autoScript(best, ch);
+      const script = autoScript(best, ch);
+      const lines = script.lines.map(part => part.text);
       const clean = String(best.title || '').replace(/\s*[|–—].*$/, '').trim();
       const item = {
         id: uid(), kind: 'clip', idea: true, ideaText: best.title || found.topic, original: true, autoPicked: true,
@@ -1061,6 +1086,7 @@
         hasTranscript: false, segments: [], score: 86, confidence: 0.84,
         hook: lines[0], title: '', description: '', tags: [],
         status: 'review', scheduledAt: '', publishedAt: '', attempts: 0, lastError: '',
+        story: script.lines,
         commentary: { spoken: lines, captions: [] },
         decision: { verdict: 'review', reasons: [], at: nowIso() },
       };
@@ -1941,20 +1967,78 @@
     shotBox(scene, cam, p3(-2.6, 1.6, -1.9), p3(0.5, 0.5, 0.5), {}, '#c7ff62');
   }
 
+  // The effects, drawn over the shot: light through the window, dust in it,
+  // a lens flare on the close shots, a flash on every cut, a hit on the last
+  // line, and grain so the frame reads as footage rather than shapes.
+  function storyFx(g, o) {
+    const w = o.w, h = o.h, t = o.t;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i++) {
+      const x = w * (0.54 + 0.08 * i) + Math.sin(t * 0.35 + i) * w * 0.02;
+      const beam = g.createLinearGradient(x, h * 0.16, x + w * 0.25, h * 0.72);
+      beam.addColorStop(0, 'rgba(199,255,98,0.15)');
+      beam.addColorStop(1, 'rgba(199,255,98,0)');
+      g.fillStyle = beam;
+      g.beginPath();
+      g.moveTo(x, h * 0.16);
+      g.lineTo(x + w * 0.15, h * 0.16);
+      g.lineTo(x + w * 0.33, h * 0.72);
+      g.lineTo(x + w * 0.12, h * 0.72);
+      g.closePath();
+      g.fill();
+    }
+    for (let i = 0; i < 24; i++) {
+      const seed = i * 127.1;
+      const dx = (Math.sin(seed) * 0.5 + 0.5) * w + t * (10 + (i % 5) * 5);
+      const dy = (Math.cos(seed * 1.7) * 0.5 + 0.5) * h * 0.68 + Math.sin(t * 0.6 + i) * h * 0.02;
+      const size = w * (0.0015 + (i % 3) * 0.0008);
+      g.fillStyle = 'rgba(226,255,178,' + (0.14 + 0.1 * Math.sin(t * 2 + i)).toFixed(3) + ')';
+      g.fillRect(dx % w, dy % (h * 0.68), size, size);
+    }
+    g.restore();
+    if (o.kind === 'close' || o.kind === 'over') {
+      const flare = g.createRadialGradient(w * 0.5, h * 0.42, 0, w * 0.5, h * 0.42, w * 0.45);
+      flare.addColorStop(0, 'rgba(199,255,98,0.2)');
+      flare.addColorStop(1, 'rgba(199,255,98,0)');
+      g.fillStyle = flare;
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = 'rgba(255,255,255,0.08)';
+      g.fillRect(0, h * 0.42, w, 2);
+    }
+    const flash = Math.max((o.cutFlash || 0) * 0.32, (o.hit || 0) * 0.2);
+    if (flash > 0.01) {
+      g.fillStyle = 'rgba(255,255,255,' + flash.toFixed(3) + ')';
+      g.fillRect(0, 0, w, h);
+    }
+    for (let i = 0; i < 80; i++) {
+      const gx = ((Math.sin(i * 12.99 + t * 6.7) * 43758.5453) % 1 + 1) % 1;
+      const gy = ((Math.sin(i * 78.23 + t * 5.1) * 12543.123) % 1 + 1) % 1;
+      g.fillStyle = 'rgba(255,255,255,0.05)';
+      g.fillRect(gx * w, gy * h, 2, 2);
+    }
+  }
+
   function drawAiFrame(g, o) {
     const w = o.w, h = o.h, t = o.t, pad = Math.round(Math.min(w, h) * 0.06);
     let idx = -1;
     for (let i = 0; i < o.starts.length; i++) if (t >= o.starts[i]) idx = i;
     const line = idx >= 0 ? String(o.spoken[idx] || '') : '';
     const since = idx >= 0 ? Math.max(0, t - o.starts[idx]) : 0;
-    const speaker = idx % 2 === 0 ? 'left' : 'right';
+    const story = Array.isArray(o.story) && o.story.length ? o.story : null;
+    const beat = story && idx >= 0 ? story[idx] : null;
+    const speaker = beat ? (beat.who === 'them' ? 'right' : 'left') : (idx % 2 === 0 ? 'left' : 'right');
     const last = idx >= o.starts.length - 1;
     const walking = Math.max(0, 1 - t / 2.2);
     const step = Math.sin(t * 9) * 0.42 * walking;
     const idle = Math.sin(t * 1.7) * 0.08;
-    const emotion = storyEmotion(line);
+    const emotion = beat && beat.emotion ? beat.emotion : storyEmotion(line);
+    const action = beat && beat.action ? beat.action : '';
+    const lift = action === 'gesture' ? -1.5 : action === 'point' ? -1.25 : -0.9;
     const talking = idx >= 0;
     const blink = Math.sin(t * 1.9) > 0.995;
+    const cutFlash = idx >= 0 ? Math.max(0, 1 - since / 0.2) : 0;
+    const hit = last && idx >= 0 ? Math.max(0, 1 - since / 0.32) : 0;
 
     const leftX = -1.05 - 2.4 * walking;
     const rightX = 1.05 + 2.4 * walking;
@@ -1963,7 +2047,7 @@
         x: leftX, z: 0, turn: 0.34, shirt: '#c7ff62', skin: '#e8b98f',
         bob: Math.abs(step) * 0.035, swing: speaker === 'left' ? step : idle,
         lean: speaker === 'left' ? 0.06 : 0,
-        arm: speaker === 'left' && talking ? -0.9 + Math.sin(t * 6) * 0.2 : 0,
+        arm: speaker === 'left' && talking ? lift + Math.sin(t * 6) * 0.2 : 0,
         yaw: speaker === 'left' ? 0.34 : 0.16,
         pitch: speaker === 'left' && talking ? Math.sin(t * 6) * 0.06 : 0,
         time: t, talking: talking && speaker === 'left',
@@ -1973,7 +2057,7 @@
         x: rightX, z: 0, turn: -0.34, shirt: '#ff9a62', skin: '#c9926a',
         bob: Math.abs(step) * 0.035, swing: speaker === 'right' ? -step : -idle,
         lean: speaker === 'right' ? 0.06 : 0,
-        arm: speaker === 'right' && talking ? -0.9 + Math.sin(t * 6) * 0.2 : 0,
+        arm: speaker === 'right' && talking ? lift + Math.sin(t * 6) * 0.2 : 0,
         yaw: speaker === 'right' ? -0.34 : -0.16,
         pitch: speaker === 'right' && talking ? Math.sin(t * 6) * 0.06 : 0,
         time: t, talking: talking && speaker === 'right',
@@ -2000,11 +2084,15 @@
     eye = pAdd(eye, pMul(pSub(look, eye), progress * 0.1));
     const cam = shotCamera(eye, look, w, h, fov);
 
+    g.save();
+    if (hit) g.translate(Math.sin(t * 70) * w * 0.008 * hit, Math.cos(t * 61) * w * 0.005 * hit);
     const scene = [];
     storyRoom(scene, cam);
     storyFigure(scene, cam, figures[0]);
     storyFigure(scene, cam, figures[1]);
     shotEncode(scene, g);
+    g.restore();
+    storyFx(g, { w, h, t, kind, cutFlash, hit });
 
     // A soft vignette, so the room reads as a shot rather than flat shapes.
     const veil = g.createRadialGradient(w / 2, h * 0.45, w * 0.2, w / 2, h * 0.45, w * 1.1);
@@ -2110,6 +2198,40 @@
       src.connect(dest);
       src.start(starts[i]);
     });
+    // Sound effects, made here: a whoosh into every cut, a hit on the last line.
+    const sfx = (kind) => {
+      const rate = ctx.sampleRate;
+      const len = Math.max(1, Math.floor(rate * (kind === 'boom' ? 0.7 : 0.3)));
+      const buf = ctx.createBuffer(1, len, rate);
+      const data = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) {
+        const x = i / len;
+        if (kind === 'boom') {
+          const env = Math.exp(-4.2 * x);
+          data[i] = Math.sin(2 * Math.PI * (72 - 42 * x) * (i / rate)) * env * 0.7;
+        } else {
+          const noise = Math.random() * 2 - 1;
+          last = last * 0.86 + noise * 0.14;
+          data[i] = last * Math.exp(-7 * x) * 0.5;
+        }
+      }
+      return buf;
+    };
+    const whoosh = sfx('whoosh');
+    const boom = sfx('boom');
+    starts.forEach((at, i) => {
+      const src = ctx.createBufferSource();
+      src.buffer = whoosh;
+      src.connect(dest);
+      src.start(Math.max(ctx.currentTime, at - 0.14));
+      if (i === starts.length - 1) {
+        const hit = ctx.createBufferSource();
+        hit.buffer = boom;
+        hit.connect(dest);
+        hit.start(Math.max(ctx.currentTime, at));
+      }
+    });
 
     const stream = canvas.captureStream(30);
     dest.stream.getAudioTracks().forEach(track => stream.addTrack(track));
@@ -2125,7 +2247,7 @@
     await new Promise(resolve => {
       const frame = () => {
         const t = (Date.now() - began) / 1000;
-        drawAiFrame(g, { w, h, t, total, title: item.title, item, starts, spoken: item.commentary.spoken });
+        drawAiFrame(g, { w, h, t, total, title: item.title, item, starts, spoken: item.commentary.spoken, story: item.story || null });
         if (t >= total) { resolve(); return; }
         requestAnimationFrame(frame);
       };
@@ -2212,6 +2334,11 @@
       truncate(String(script[1] || '').replace(/[.?!]+$/, ''), 48).toUpperCase(),
       'AI VOICE · ' + String(ch.name || 'CLIPFORGE').toUpperCase(),
     ];
+    item.story = item.commentary.spoken.map((text, i) => ({
+      who: i % 2 ? 'them' : 'you',
+      text,
+      emotion: storyEmotion(text),
+    }));
     item.tags = uniq(topKeywords([item.ideaText || script[0]], 8).map(t => t.replace(/\s+/g, ''))
       .concat((STYLES[ch.style] || STYLES.best).tags, ['shorts', 'idea', 'aivoice'])).slice(0, 10);
     item.description = ideaDescription(item);
