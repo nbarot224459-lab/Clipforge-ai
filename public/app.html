@@ -3296,7 +3296,7 @@ label{color:#b4bac5}
   let ytPickOpen = false;
 
   function ytDefaults() {
-    return { clientId: '', accessToken: '', refreshToken: '', expiresAt: 0, id: '', title: '', avatar: '', connectedAt: '', lastOkAt: '', lastError: null };
+    return { clientId: '', clientSecret: '', accessToken: '', refreshToken: '', expiresAt: 0, id: '', title: '', avatar: '', connectedAt: '', lastOkAt: '', lastError: null };
   }
 
   // The live pilot: the one stream being watched, the clock that cuts from it and how
@@ -3425,6 +3425,18 @@ label{color:#b4bac5}
       note: '',
       link: '',
     },
+    secret: {
+      label: 'Google wants the client secret too',
+      title: 'The permission is refused without the OAuth client secret',
+      plain: 'Google ends the sign-in with “client_secret is missing”: the client ID alone can open the consent screen, but the permission exchange at the very end needs the client secret that belongs to that same client.',
+      steps: [
+        'Open <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a>, click your client and copy the <b>Client secret</b> (starts with <code>GOCSPX-</code>) shown under the client ID.',
+        'Paste it in the <b>OAuth client secret</b> box here, under the client ID, then press <b>CONNECT</b> again.',
+        'Both values come from the same client — a secret from another client is refused too.',
+      ],
+      note: 'The secret stays in this browser only and belongs to your own project — never share it or put it on a public page. If you rotate it in Google Cloud, paste the new one here.',
+      link: 'https://console.cloud.google.com/auth/clients',
+    },
     org: {
       label: 'This app is limited to one organisation',
       title: 'This OAuth app only accepts accounts inside one organisation',
@@ -3544,6 +3556,7 @@ label{color:#b4bac5}
     if (/has not completed the google verification|verification process/.test(text)) return 'testing';
     if (/redirect_uri_mismatch|redirect uri mismatch/.test(text)) return 'redirect';
     if (/invalid_grant|expired or revoked|token has been expired|invalid credentials/.test(text)) return 'expired';
+    if (/client_secret is missing|client secret is missing|client_secret|provided client secret/.test(text)) return 'secret';
     if (/deleted_client|invalid_client|oauth client was not found/.test(text)) return 'client';
     if (/unauthorized_client/.test(text)) return 'client';
     if (/admin_policy_enforced|admin policy|admin_policy/.test(text)) return 'workspace';
@@ -3595,7 +3608,7 @@ label{color:#b4bac5}
   // Ask Google about the client and the redirect address before sending anyone to
   // Google's error page: a dummy code that is spelled right only fails with
   // invalid_grant, while a wrong client or unregistered address fails first.
-  async function preflightYt(clientId) {
+  async function preflightYt(clientId, secret) {
     try {
       const body = new URLSearchParams({
         client_id: clientId,
@@ -3603,6 +3616,7 @@ label{color:#b4bac5}
         grant_type: 'authorization_code',
         redirect_uri: redirectUri(),
       });
+      if (secret) body.set('client_secret', secret);
       const res = await fetch('https://oauth2.googleapis.com/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -3613,7 +3627,7 @@ label{color:#b4bac5}
       const text = String(data.error || '') + ' ' + String(data.error_description || '');
       if (/invalid_grant/i.test(text)) return { verdict: 'ok', raw: '' };
       const kind = ytFixFor(text, data.error || '');
-      return { verdict: kind === 'client' || kind === 'redirect' || kind === 'testing' ? kind : 'unknown', raw: text.replace(/\s+/g, ' ').trim() };
+      return { verdict: kind === 'client' || kind === 'redirect' || kind === 'testing' || kind === 'secret' ? kind : 'unknown', raw: text.replace(/\s+/g, ' ').trim() };
     } catch (err) {
       return { verdict: 'unknown', raw: '' };
     }
@@ -3627,14 +3641,21 @@ label{color:#b4bac5}
       toast('That does not look like an OAuth client ID — it ends in .apps.googleusercontent.com');
       return;
     }
+    const secretField = $('#ytClientSecret');
+    const clientSecret = ((secretField && secretField.value) || yt.clientSecret || '').trim();
+    if (!clientSecret) {
+      toast('Paste the client secret too — Google asks for it when it hands over the permission.');
+      return;
+    }
     yt.clientId = clientId;
+    yt.clientSecret = clientSecret;
     clearYtError();
     ytPickOpen = false;
     save();
     const check = $('#ytCheck');
-    if (check) check.textContent = 'Checking that client and this address with Google…';
-    const pre = await preflightYt(clientId);
-    if (pre.verdict === 'client' || pre.verdict === 'redirect' || pre.verdict === 'testing') {
+    if (check) check.textContent = 'Checking that client, its secret and this address with Google…';
+    const pre = await preflightYt(clientId, clientSecret);
+    if (pre.verdict === 'client' || pre.verdict === 'redirect' || pre.verdict === 'testing' || pre.verdict === 'secret') {
       ytError(pre.verdict, pre.raw || (pre.verdict === 'redirect' ? 'redirect_uri_mismatch' : pre.verdict), 'auth');
       if (check) check.textContent = '';
       toast(YT_FIX[pre.verdict].title);
@@ -3717,7 +3738,7 @@ label{color:#b4bac5}
       const res = await fetch('https://oauth2.googleapis.com/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ client_id: yt.clientId, refresh_token: yt.refreshToken, grant_type: 'refresh_token' }),
+        body: new URLSearchParams({ client_id: yt.clientId, client_secret: yt.clientSecret, refresh_token: yt.refreshToken, grant_type: 'refresh_token' }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error_description || data.error || 'refresh failed');
@@ -3727,7 +3748,7 @@ label{color:#b4bac5}
     } catch (err) {
       const msg = err && err.message ? err.message : String(err);
       const kind = ytFixFor(msg, '');
-      if (kind === 'expired' || kind === 'client') {
+      if (kind === 'expired' || kind === 'client' || kind === 'secret') {
         yt.accessToken = '';
         yt.refreshToken = '';
         yt.lastError = { kind, raw: String(msg).replace(/\s+/g, ' ').trim().slice(0, 300), stage: 'auth', at: nowIso() };
@@ -3783,6 +3804,7 @@ label{color:#b4bac5}
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
           client_id: ytState().clientId,
+          client_secret: ytState().clientSecret,
           code,
           code_verifier: memo.verifier,
           grant_type: 'authorization_code',
@@ -3838,7 +3860,7 @@ label{color:#b4bac5}
       const res = await fetch('https://oauth2.googleapis.com/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ client_id: yt.clientId, refresh_token: yt.refreshToken, grant_type: 'refresh_token' }),
+        body: new URLSearchParams({ client_id: yt.clientId, client_secret: yt.clientSecret, refresh_token: yt.refreshToken, grant_type: 'refresh_token' }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error_description || data.error || 'refresh failed');
@@ -3849,7 +3871,7 @@ label{color:#b4bac5}
       const kind = ytFixFor(msg, '');
       ytError(kind, msg, 'auth');
       log('failed', '', 'YouTube sign-in could not be renewed (' + kind + '): ' + msg);
-      if (kind === 'expired' || kind === 'client') {
+      if (kind === 'expired' || kind === 'client' || kind === 'secret') {
         ytState().accessToken = '';
         ytState().refreshToken = '';
         save();
@@ -3866,7 +3888,7 @@ label{color:#b4bac5}
     if (yt.accessToken) {
       fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(yt.accessToken), { method: 'POST' }).catch(() => {});
     }
-    state.channel.yt = Object.assign(ytDefaults(), { clientId: yt.clientId });
+    state.channel.yt = Object.assign(ytDefaults(), { clientId: yt.clientId, clientSecret: yt.clientSecret });
     ytPickOpen = false;
     save();
     render();
@@ -4050,7 +4072,7 @@ label{color:#b4bac5}
   }
 
   function ytTroubleHtml() {
-    const keys = ['blocked', 'personal', 'testing', 'redirect', 'client', 'expired'];
+    const keys = ['blocked', 'personal', 'secret', 'testing', 'redirect', 'client', 'expired'];
     return `<div class="yt-trouble">
       <div class="yt-trouble-head"><b>Google showed you an error page?</b><button type="button" class="ghost small" data-act="yt-trouble">${ytPickOpen ? 'HIDE' : 'FIND THE FIX'}</button></div>
       ${ytPickOpen ? `<p class="note">If Google blocked you, it never sent you back here — Clipforge never saw the error. Pick the page Google showed and the exact fix appears above, in plain words.</p>
@@ -4096,11 +4118,14 @@ label{color:#b4bac5}
         <li>Open the <a href="https://console.cloud.google.com/auth/overview/personal" target="_blank" rel="noopener">Personal mode page</a> and press <b>Continue</b> — it makes a new project named <b>personal-mode-app</b>. (An existing External project cannot be switched to Personal mode, so this new project is expected.)</li>
         <li>In that new project enable <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li>
         <li>Back on the Personal mode page: Application type → <b>Web application</b> → add this exact redirect URI:<br><code>${esc(uri || 'open the hosted link to get one')}</code>${uri ? ' <button type="button" class="ghost small" data-act="yt-copy-uri">COPY</button>' : ''}</li>
-        <li>Press <b>Create</b> — it shows the client ID. Copy it.</li>
-        <li>Paste it below and press <b>CONNECT</b> while still signed in with that same Gmail, and pick it on Google’s account chooser — any other account is refused by Personal mode.</li>
+        <li>Press <b>Create</b> — it shows the client ID and, under it, the <b>client secret</b>. Copy both.</li>
+        <li>Paste both below and press <b>CONNECT</b> while still signed in with that same Gmail, and pick it on Google’s account chooser — any other account is refused by Personal mode.</li>
       </ol>`}
       <label for="ytClientId">OAuth client ID</label>
       <input id="ytClientId" value="${esc(yt.clientId || '')}" placeholder="1234567890-abc123.apps.googleusercontent.com" autocomplete="off" spellcheck="false">
+      <label for="ytClientSecret">OAuth client secret</label>
+      <input id="ytClientSecret" type="password" value="${esc(yt.clientSecret || '')}" placeholder="GOCSPX-…" autocomplete="off" spellcheck="false">
+      <p class="note">Both are on the same client page in Google Cloud: <b>Clients → your client</b> shows the client ID and the <b>Client secret</b> under it. Google ends the sign-in at the last step without the secret, even when the client ID is right. It stays in this browser only.</p>
       ${ytProjectNumber() ? `<p class="note">This client ID belongs to Google Cloud project <b>${esc(ytProjectNumber())}</b> — the Google links in the fixes open that exact project.</p>` : ''}
       <p class="note">Google showing <b>“Access blocked … has not completed the Google verification process”</b>? That means the account you signed in with is not on the test-user list of this client ID’s project. <button type="button" class="ghost small" data-act="yt-fix" data-fix="testing">SHOW THE FIX</button></p>
       <div class="actions"><button type="button" class="primary" data-act="yt-connect">${saved ? 'RECONNECT YOUTUBE CHANNEL' : yt.clientId ? 'CONNECT YOUTUBE CHANNEL' : 'SAVE AND CONNECT'}</button></div>
