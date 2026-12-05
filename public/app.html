@@ -3296,7 +3296,7 @@ label{color:#b4bac5}
   let ytPickOpen = false;
 
   function ytDefaults() {
-    return { clientId: '', clientSecret: '', accessToken: '', refreshToken: '', expiresAt: 0, id: '', title: '', avatar: '', connectedAt: '', lastOkAt: '', lastError: null };
+    return { clientId: '', clientSecret: '', redirect: '', accessToken: '', refreshToken: '', expiresAt: 0, id: '', title: '', avatar: '', connectedAt: '', lastOkAt: '', lastError: null };
   }
 
   // The live pilot: the one stream being watched, the clock that cuts from it and how
@@ -3365,7 +3365,7 @@ label{color:#b4bac5}
         '{uri}',
         'Save, wait a minute, then press Connect again. Keep using this same address — if you switch between the GitHub Pages link and the Worker link, add both.',
       ],
-      note: 'If you opened a downloaded copy of the app, there is no web address for Google to return to — connect from the hosted link.',
+      note: 'Clipforge already asked Google about this address with and without a trailing slash and with index.html on the end, so if this card is still here, the client ID came from a different client than the one you edited — copy it again from that client’s page. If you opened a downloaded copy of the app, there is no web address for Google to return to at all — connect from the hosted link.',
       link: 'https://console.cloud.google.com/apis/credentials',
     },
     client: {
@@ -3599,6 +3599,23 @@ label{color:#b4bac5}
     return location.origin + (path || '/');
   }
 
+  // The address Google asked for, once its token endpoint accepted one that is
+  // not this page's own spelling (a missing trailing slash, for example).
+  function ytRedirect() {
+    const chosen = ytState().redirect || '';
+    return chosen && chosen.indexOf(location.origin) === 0 ? chosen : redirectUri();
+  }
+
+  // The spellings of this page Google might have on the client instead: with a
+  // trailing slash, without one, or with index.html on the end.
+  function redirectCandidates() {
+    const own = redirectUri();
+    if (!own) return [];
+    const base = own.replace(/\/+$/, '');
+    const out = [own, base, base + '/index.html'];
+    return out.filter((u, i) => u && out.indexOf(u) === i);
+  }
+
   function b64url(bytes) {
     let raw = '';
     for (let i = 0; i < bytes.length; i++) raw += String.fromCharCode(bytes[i]);
@@ -3608,13 +3625,13 @@ label{color:#b4bac5}
   // Ask Google about the client and the redirect address before sending anyone to
   // Google's error page: a dummy code that is spelled right only fails with
   // invalid_grant, while a wrong client or unregistered address fails first.
-  async function preflightYt(clientId, secret) {
+  async function preflightYt(clientId, secret, redirect) {
     try {
       const body = new URLSearchParams({
         client_id: clientId,
         code: 'clipforge-preflight',
         grant_type: 'authorization_code',
-        redirect_uri: redirectUri(),
+        redirect_uri: redirect || redirectUri(),
       });
       if (secret) body.set('client_secret', secret);
       const res = await fetch('https://oauth2.googleapis.com/token', {
@@ -3649,21 +3666,39 @@ label{color:#b4bac5}
     }
     yt.clientId = clientId;
     yt.clientSecret = clientSecret;
+    yt.redirect = '';
     clearYtError();
     ytPickOpen = false;
     save();
     const check = $('#ytCheck');
-    if (check) check.textContent = 'Checking that client, its secret and this address with Google…';
-    const pre = await preflightYt(clientId, clientSecret);
-    if (pre.verdict === 'client' || pre.verdict === 'redirect' || pre.verdict === 'testing' || pre.verdict === 'secret') {
-      ytError(pre.verdict, pre.raw || (pre.verdict === 'redirect' ? 'redirect_uri_mismatch' : pre.verdict), 'auth');
+    const stop = kind => {
+      ytError(kind, kind === 'redirect' ? 'redirect_uri_mismatch' : kind, 'auth');
       if (check) check.textContent = '';
-      toast(YT_FIX[pre.verdict].title);
+      toast(YT_FIX[kind].title);
       setView('settings');
       render();
       renderSettings();
-      return;
+    };
+    if (check) check.textContent = 'Checking that client, its secret and this address with Google…';
+    let pre = await preflightYt(clientId, clientSecret, redirectUri());
+    if (pre.verdict === 'client' || pre.verdict === 'secret' || pre.verdict === 'testing') { stop(pre.verdict); return; }
+    if (pre.verdict === 'redirect') {
+      // Google knows the client and its secret, but not this spelling of the
+      // address. Ask it which spelling of this page the client actually lists,
+      // so a missing trailing slash does not dead-end on Google's error page.
+      for (const candidate of redirectCandidates()) {
+        if (candidate === redirectUri()) continue;
+        if (check) check.textContent = 'This address is not on the client — checking ' + candidate + '…';
+        const alt = await preflightYt(clientId, clientSecret, candidate);
+        if (alt.verdict === 'ok') {
+          yt.redirect = candidate;
+          save();
+          pre = alt;
+          break;
+        }
+      }
     }
+    if (pre.verdict === 'redirect') { stop('redirect'); return; }
     if (check) check.textContent = '';
     if (!window.crypto || !window.crypto.subtle) { toast('This browser cannot do the secure sign-in. Open it in Chrome.'); return; }
     if (location.protocol === 'file:') { toast('Open the hosted link to connect — a downloaded file has no address for Google to return to.'); return; }
@@ -3674,7 +3709,7 @@ label{color:#b4bac5}
       sessionStorage.setItem(YT_MEMO, JSON.stringify({ verifier, state, at: Date.now() }));
       const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
       url.searchParams.set('client_id', clientId);
-      url.searchParams.set('redirect_uri', redirectUri());
+      url.searchParams.set('redirect_uri', ytRedirect());
       url.searchParams.set('response_type', 'code');
       url.searchParams.set('scope', YT_SCOPE);
       url.searchParams.set('code_challenge', b64url(new Uint8Array(digest)));
@@ -3775,7 +3810,7 @@ label{color:#b4bac5}
       }
       return false;
     }
-    try { history.replaceState({}, '', redirectUri() || location.pathname); } catch (err) { /* older browsers */ }
+    try { history.replaceState({}, '', ytRedirect() || location.pathname); } catch (err) { /* older browsers */ }
     if (error) {
       const description = params.get('error_description') || params.get('error_uri') || '';
       const raw = error + (description ? ': ' + description : '');
@@ -3808,7 +3843,7 @@ label{color:#b4bac5}
           code,
           code_verifier: memo.verifier,
           grant_type: 'authorization_code',
-          redirect_uri: redirectUri(),
+          redirect_uri: ytRedirect(),
         }),
       });
       const data = await res.json();
