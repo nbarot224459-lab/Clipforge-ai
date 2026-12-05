@@ -1005,6 +1005,7 @@
   // it directly (its API is not open to web pages and the key must not sit in a
   // public page), so the app calls one small proxy that holds the key.
   const VIDEO_URL = 'clipforge.video.url';
+  const VIDEO_PROVIDER = 'clipforge.video.provider';
 
   // The whole proxy, so the app can hand out its code with one button.
   const ENGINE_WORKER = `export default {
@@ -1017,7 +1018,13 @@
     if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
     const url = new URL(request.url);
     if (url.pathname === '/' || url.pathname === '/health') {
-      return Response.json({ ok: true, engine: 'pixverse', key: Boolean(env.PIXVERSE_API_KEY) }, { headers: cors });
+      return Response.json({
+        ok: true,
+        engines: {
+          pixverse: Boolean(env.PIXVERSE_API_KEY),
+          higgsfield: Boolean(env.HIGGSFIELD_KEY),
+        },
+      }, { headers: cors });
     }
     if (url.pathname === '/download') {
       const target = url.searchParams.get('url') || '';
@@ -1030,6 +1037,40 @@
       const size = file.headers.get('Content-Length');
       if (size) head['Content-Length'] = size;
       return new Response(file.body, { status: 200, headers: head });
+    }
+    // Higgsfield (official API, api.higgsfield.ai): submit a text-to-video
+    // request, then read that request's status. The key id and secret arrive
+    // joined with a colon in the HIGGSFIELD_KEY secret and never leave here.
+    if (url.pathname === '/hf/video' || url.pathname === '/hf/status') {
+      if (!env.HIGGSFIELD_KEY) {
+        return Response.json({ error: 'Add HIGGSFIELD_KEY as a secret on this Worker.' }, { status: 500, headers: cors });
+      }
+      const hfHeaders = {
+        Authorization: 'Key ' + env.HIGGSFIELD_KEY,
+        'Content-Type': 'application/json',
+      };
+      let path = '/requests/' + encodeURIComponent(url.searchParams.get('id') || '') + '/status';
+      let init = { method: 'GET', headers: hfHeaders };
+      if (url.pathname === '/hf/video') {
+        if (request.method !== 'POST') {
+          return Response.json({ error: 'Submit a clip with POST.' }, { status: 405, headers: cors });
+        }
+        const body = await request.json().catch(() => ({}));
+        path = '/kling-video/v2.5-turbo/pro/text-to-video';
+        init = {
+          method: 'POST',
+          headers: hfHeaders,
+          body: JSON.stringify({
+            prompt: String(body.prompt || '').slice(0, 2500),
+            duration: Number(body.duration) === 10 ? 10 : 5,
+            cfg_scale: 0.5,
+            negative_prompt: 'blur, distortion, on-screen text, watermark',
+          }),
+        };
+      }
+      const hfRes = await fetch('https://api.higgsfield.ai' + path, init);
+      const hfText = await hfRes.text();
+      return new Response(hfText, { status: hfRes.status, headers: Object.assign({ 'Content-Type': 'application/json' }, cors) });
     }
     if (!env.PIXVERSE_API_KEY) {
       return Response.json({ error: 'Add PIXVERSE_API_KEY as a secret on this Worker.' }, { status: 500, headers: cors });
@@ -1058,6 +1099,21 @@
     try { localStorage.setItem(VIDEO_URL, String(value || '').trim().replace(/\/+$/, '')); return true; } catch (err) { return false; }
   }
 
+  function videoProviderGet() {
+    try {
+      const saved = String(localStorage.getItem(VIDEO_PROVIDER) || '').trim();
+      return saved === 'pixverse' ? 'pixverse' : 'higgsfield';
+    } catch (err) { return 'higgsfield'; }
+  }
+
+  function videoProviderSet(value) {
+    try { localStorage.setItem(VIDEO_PROVIDER, value === 'pixverse' ? 'pixverse' : 'higgsfield'); return true; } catch (err) { return false; }
+  }
+
+  function videoEngineName(provider) {
+    return provider === 'pixverse' ? 'PixVerse' : 'Higgsfield';
+  }
+
   function autoPrompt(best, ch) {
     const clean = String(best.title || '').replace(/\s*[|–—].*$/, '').trim();
     const topic = (ch.auto.topic || '').trim();
@@ -1072,6 +1128,74 @@
   }
 
   async function videoGenerate(prompt, onStatus) {
+    return videoProviderGet() === 'pixverse'
+      ? videoGeneratePixverse(prompt, onStatus)
+      : videoGenerateHiggsfield(prompt, onStatus);
+  }
+
+  // Higgsfield, from its official API (github.com/higgsfield-ai/higgsfield-js:
+  // base api.higgsfield.ai, header "Authorization: Key KEY_ID:KEY_SECRET").
+  // A submission answers a request_id; polling /requests/{id}/status ends at
+  // completed with a video url (or failed / nsfw / canceled).
+  async function videoGenerateHiggsfield(prompt, onStatus) {
+    const base = videoEngineGet();
+    if (!base) throw new Error('add the video engine URL first — a browser cannot call the engine directly');
+    const say = text => { if (typeof onStatus === 'function') onStatus(text); };
+    const read = async (path, body) => {
+      let res;
+      try {
+        res = await fetch(base + path, {
+          method: body ? 'POST' : 'GET',
+          headers: body ? { 'Content-Type': 'application/json' } : {},
+          body: body ? JSON.stringify(body) : undefined,
+        });
+      } catch (err) {
+        throw new Error('could not reach the video engine — check the URL, then press CHECK THE ENGINE');
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const detail = data.error || (typeof data.detail === 'string' ? data.detail : '') || ('the engine responded ' + res.status);
+        if (/credential|unauthori[sz]ed|401/i.test(detail)) throw new Error('the proxy is on, but its HIGGSFIELD_KEY is missing or wrong — add the key id and secret joined with a colon');
+        if (/credit|balance|payment/i.test(detail)) throw new Error('that Higgsfield account has no credits left — top it up, then try again');
+        throw new Error(detail);
+      }
+      return data || {};
+    };
+
+    const started = await read('/hf/video', { prompt, duration: 5 });
+    const id = started.request_id || started.id || '';
+    if (!id) throw new Error('the engine did not return a request id');
+
+    // The engine's file link is closed to this page too, so the file comes back
+    // through the proxy — otherwise a finished clip could never post alone.
+    const grab = async link => {
+      const ways = [base + '/download?url=' + encodeURIComponent(link), link];
+      for (const way of ways) {
+        try {
+          const file = await fetch(way);
+          if (!file.ok) continue;
+          const blob = await file.blob();
+          if (blob && blob.size) return blob;
+        } catch (err) { /* try the next way */ }
+      }
+      return null;
+    };
+
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 5000));
+      say('The engine is animating it — check ' + (i + 1) + ' of up to 60…');
+      const body = await read('/hf/status?id=' + encodeURIComponent(id), null);
+      const status = String(body.status || '').toLowerCase();
+      if (status === 'failed') throw new Error('the engine could not make that clip' + (body.error ? ': ' + body.error : ''));
+      if (status === 'nsfw') throw new Error('the engine refused that prompt — reword the hook');
+      if (status === 'canceled' || status === 'cancelled') throw new Error('that request was cancelled — try again');
+      const url = (body.video && body.video.url) || body.url || '';
+      if (status === 'completed' && url) return { url, blob: await grab(url) };
+    }
+    throw new Error('the engine took too long — try again');
+  }
+
+  async function videoGeneratePixverse(prompt, onStatus) {
     const base = videoEngineGet();
     if (!base) throw new Error('add the video engine URL first — a browser cannot call the engine directly');
     const say = text => { if (typeof onStatus === 'function') onStatus(text); };
@@ -1158,6 +1282,20 @@
       try {
         const res = await fetch(base + path, { headers: { Accept: 'application/json' } });
         const data = await res.json().catch(() => ({}));
+        if (data && data.engines) {
+          const ready = [];
+          if (data.engines.higgsfield) ready.push('Higgsfield');
+          if (data.engines.pixverse) ready.push('PixVerse');
+          if (!ready.length) {
+            autoSay('The proxy answers, but no key is on it yet — add HIGGSFIELD_KEY (key id and secret joined with a colon) or PIXVERSE_API_KEY under Settings → Variables and Secrets on the Worker.');
+            return;
+          }
+          const chosen = videoProviderGet();
+          autoSay(ready.indexOf(videoEngineName(chosen)) >= 0
+            ? 'The proxy answers with ' + videoEngineName(chosen) + ' ready — the AI can make fully animated clips now.'
+            : 'The proxy answers, but ' + videoEngineName(chosen) + ' has no key on it — it has ' + ready.join(' and ') + '. Add the missing key, or switch the engine above.');
+          return;
+        }
         if (data && data.engine === 'pixverse') {
           autoSay(data.key === false
             ? 'The proxy answers, but PIXVERSE_API_KEY is not on it yet — add that secret under Settings → Variables and Secrets on the Worker.'
@@ -1181,7 +1319,7 @@
       autoSay('Asking the video engine for a fully animated clip — this takes a few minutes…');
       const generated = await videoGenerate(prompt, text => autoSay(text));
       const stored = generated.blob ? await clipSave(item.id, generated.blob) : false;
-      item.video = { engine: 'pixverse', prompt, url: generated.url, bytes: generated.blob ? generated.blob.size : 0, madeAt: nowIso(), stored };
+      item.video = { engine: videoProviderGet(), prompt, url: generated.url, bytes: generated.blob ? generated.blob.size : 0, madeAt: nowIso(), stored };
       return { url: generated.blob ? URL.createObjectURL(generated.blob) : generated.url, blob: generated.blob };
     }
     autoSay('Making the AI voice — the first video downloads the voice once…');
@@ -1304,6 +1442,8 @@
     if (every && document.activeElement !== every) every.value = String(auto.everyHours);
     const keyField = $('#videoKey');
     if (keyField && document.activeElement !== keyField) keyField.placeholder = videoEngineGet() || 'https://your-worker.workers.dev';
+    const providerField = $('#videoProvider');
+    if (providerField && document.activeElement !== providerField) providerField.value = videoProviderGet();
     const status = $('#autoStatus');
     if (status) {
       const text = auto.busy ? (auto.status || 'The AI is working…') : (auto.status || '');
@@ -4604,6 +4744,12 @@
       state.channel.auto.everyHours = clamp(Number(e.target.value) || 6, 1, 72);
       save();
       renderAuto();
+      return;
+    }
+    if (e.target.id === 'videoProvider') {
+      videoProviderSet(e.target.value);
+      renderAuto();
+      toast(videoEngineName(videoProviderGet()) + ' is the video engine now.');
       return;
     }
     if (e.target.id === 'liveAuto') {

@@ -172,6 +172,11 @@
         <option value="12">Every 12 hours</option>
         <option value="24">Once a day</option>
       </select>
+      <label for="videoProvider">Video engine <span class="hint">Higgsfield is the animated one</span></label>
+      <select id="videoProvider">
+        <option value="higgsfield">Higgsfield — Kling 2.5 clips with sound</option>
+        <option value="pixverse">PixVerse — animated clips</option>
+      </select>
       <label for="videoKey">Video engine URL <span class="hint">optional · animated clips instead of title cards</span></label>
       <input id="videoKey" placeholder="https://your-worker.workers.dev" autocomplete="off" spellcheck="false">
       <div class="actions"><button class="chip" type="button" data-act="video-key">SAVE THE URL</button><button class="chip" type="button" data-act="engine-check">CHECK THE ENGINE</button><button class="chip" type="button" data-act="engine-copy">COPY THE PROXY CODE</button></div>
@@ -179,9 +184,9 @@
       <div class="stack">
         <div class="step"><b>1</b><span>Press <b>COPY THE PROXY CODE</b> above — the code is on your clipboard.</span></div>
         <div class="step"><b>2</b><span>Open <b>dash.cloudflare.com</b> → <b>Workers &amp; Pages</b> → <b>Create</b> → <b>Start with Hello World</b> → <b>Deploy</b> → <b>Edit code</b>. Select all the code, paste yours over it, then <b>Deploy</b> again.</span></div>
-        <div class="step"><b>3</b><span>On that Worker open <b>Settings</b> → <b>Variables and Secrets</b> → <b>Add</b> → type <b>Secret</b>, name <b>PIXVERSE_API_KEY</b>, paste your key from platform.pixverse.ai → <b>Save</b>.</span></div>
+        <div class="step"><b>3</b><span>On that Worker open <b>Settings</b> → <b>Variables and Secrets</b> → <b>Add</b> → type <b>Secret</b>, name <b>HIGGSFIELD_KEY</b>, and paste your key id and secret joined by a colon (<span class="mono">key_id:key_secret</span>, from console.higgsfield.ai → <b>API keys</b>) → <b>Save</b>. For PixVerse instead, name it <b>PIXVERSE_API_KEY</b>.</span></div>
         <div class="step"><b>4</b><span>Copy the Worker's address, <span class="mono">https://&lt;name&gt;.&lt;account&gt;.workers.dev</span>, into the box above, then press <b>SAVE THE URL</b>.</span></div>
-        <div class="step"><b>5</b><span>Press <b>CHECK THE ENGINE</b>. It should say the proxy has its key — then <b>MAKE ONE NOW</b>.</span></div>
+        <div class="step"><b>5</b><span>Press <b>CHECK THE ENGINE</b>. It should say the engine you picked is ready — then <b>MAKE ONE NOW</b>.</span></div>
       </div>
       <div class="result" id="autoStatus"></div>
       <div id="autoPick"></div>
