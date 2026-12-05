@@ -2212,9 +2212,9 @@ label{color:#b4bac5}
    *  AI voiceover — a neural voice in this browser, no key, no account
    * ------------------------------------------------------------------ */
   const QUALITY = {
-    '720': { label: '720p', note: 'small file, fast', edge: 720, mbps: 2 },
-    '1080': { label: '1080p', note: 'what phones play', edge: 1080, mbps: 4 },
-    '1440': { label: '1440p', note: 'sharpest, slowest', edge: 1440, mbps: 8 },
+    '720': { label: '720p', note: 'small file, fast', edge: 720, mbps: 6 },
+    '1080': { label: '1080p', note: 'Shorts quality, 60fps', edge: 1080, mbps: 16 },
+    '1440': { label: '1440p', note: 'sharpest, slowest', edge: 1440, mbps: 30 },
   };
 
   function clipQuality() {
@@ -2715,19 +2715,30 @@ label{color:#b4bac5}
     };
     const shirt = who.shirt, skin = who.skin;
     const hair = who.hair || '#1a222d';
-    const legs = -swing * 0.45;
+    const stride = swing * (0.45 + 0.5 * (who.walk || 0));
+    const legs = -stride;
+    const kneeL = Math.max(0, stride) * 0.2;
+    const kneeR = Math.max(0, -stride) * 0.2;
+    const breath = Math.sin((who.time || 0) * 1.7 + (who.phase || 0)) * 0.012;
+    const moodNow = who.emotion || 'neutral';
+    const hunch = moodNow === 'sad' ? 0.06 : moodNow === 'worried' || moodNow === 'angry' ? 0.035 : 0;
     part(p3(-0.18, 0.95, 0), p3(0, -0.42, 0), { x: legs, y: 0, z: 0 }, p3(0.22, 0.82, 0.24), '#26313f');
     part(p3(0.18, 0.95, 0), p3(0, -0.42, 0), { x: -legs, y: 0, z: 0 }, p3(0.22, 0.82, 0.24), '#26313f');
-    part(p3(-0.18, 0.16, 0.06), p3(0, 0, 0), { x: legs * 0.6, y: 0, z: 0 }, p3(0.28, 0.17, 0.46), '#131b24');
-    part(p3(0.18, 0.16, 0.06), p3(0, 0, 0), { x: -legs * 0.6, y: 0, z: 0 }, p3(0.28, 0.17, 0.46), '#131b24');
-    part(p3(0, 0.98, 0), p3(0, -0.02, 0), { x: who.lean || 0, y: 0, z: 0 }, p3(0.7, 0.98, 0.4), shirt);
+    part(p3(-0.18, 0.16 + kneeL, 0.06 + stride * 0.2), p3(0, 0, 0), { x: legs * 0.6, y: 0, z: 0 }, p3(0.28, 0.17, 0.46), '#131b24');
+    part(p3(0.18, 0.16 + kneeR, 0.06 - stride * 0.2), p3(0, 0, 0), { x: -legs * 0.6, y: 0, z: 0 }, p3(0.28, 0.17, 0.46), '#131b24');
+    part(p3(0, 0.98, 0), p3(0, -0.02, 0), { x: (who.lean || 0) + hunch, y: 0, z: 0 }, p3(0.7, 0.98 * (1 + breath), 0.4), shirt);
     part(p3(0, 1.06, 0.01), p3(0, 0, 0), { x: 0, y: 0, z: 0 }, p3(0.72, 0.26, 0.42), '#2c3949');
     part(p3(0, 1.46, 0), p3(0, 0, 0), { x: 0, y: 0, z: 0 }, p3(0.22, 0.16, 0.24), skin);
     part(p3(-0.44, 1.4, 0), p3(0, -0.32, 0), { x: swing * 0.8 - (who.arm || 0), y: 0, z: 0 }, p3(0.18, 0.64, 0.2), shirt);
     part(p3(0.44, 1.4, 0), p3(0, -0.32, 0), { x: -swing * 0.8 + (who.arm || 0), y: 0, z: 0 }, p3(0.18, 0.64, 0.2), shirt);
     part(p3(-0.44, 1.08, 0), p3(0, 0, 0), { x: swing * 0.8 - (who.arm || 0), y: 0, z: 0 }, p3(0.17, 0.17, 0.19), skin);
     part(p3(0.44, 1.08, 0), p3(0, 0, 0), { x: -swing * 0.8 + (who.arm || 0), y: 0, z: 0 }, p3(0.17, 0.17, 0.19), skin);
-    const headRot = { x: who.pitch || 0, y: who.yaw || 0, z: 0 };
+    const nod = who.talking ? Math.sin((who.time || 0) * 7) * 0.045 : 0;
+    const headRot = {
+      x: (who.pitch || 0) + hunch * 0.8 + nod + (moodNow === 'surprised' ? -0.1 : 0),
+      y: who.yaw || 0,
+      z: moodNow === 'sad' ? 0.12 : moodNow === 'angry' ? -0.07 : Math.sin((who.time || 0) * 0.9) * 0.015,
+    };
     const head = part(p3(0, 1.6, 0), p3(0, 0.3, 0), headRot, p3(0.58, 0.58, 0.54), skin);
     const fA = face + (who.yaw || 0);
     const put = (fx, fy, fz, size, color) => {
@@ -2789,6 +2800,10 @@ label{color:#b4bac5}
       const glow = P(-3.6 + i * 1.2, 3.62 - Math.sin(i * 1.4) * 0.12, -2.7);
       shotBox(scene, cam, glow, P(0.16, 0.16, 0.16), {}, i % 2 ? '#ffd36b' : '#c7ff62');
     }
+    shotBox(scene, cam, P(0, 0.12, -2.97), P(9.6, 0.24, 0.06), {}, '#202a36');
+    shotBox(scene, cam, P(-4.66, 0.12, 0), P(0.06, 0.24, 9.6), {}, '#202a36');
+    shotFace(scene, cam, [P(-3.6, 0.004, -0.8), P(-1.2, 0.004, -0.8), P(-0.4, 0.004, 1.8), P(-3.2, 0.004, 1.8)], '#d9ffa0', 1, 0.2);
+    shotFace(scene, cam, [P(-2.8, 0.004, -0.2), P(-1.2, 0.004, -0.2), P(-0.8, 0.004, 1.2), P(-2.5, 0.004, 1.2)], '#e8ffc6', 1, 0.12);
   }
 
   // The effects, drawn over the shot: light through the window, dust in it,
@@ -2836,6 +2851,20 @@ label{color:#b4bac5}
       g.fillStyle = streak;
       g.fillRect(0, h * 0.18, w, h * 0.12);
     }
+    g.restore();
+    const pool = g.createRadialGradient(w * 0.3, h * 0.74, 0, w * 0.3, h * 0.74, w * 0.5);
+    pool.addColorStop(0, 'rgba(224,255,180,0.12)');
+    pool.addColorStop(1, 'rgba(224,255,180,0)');
+    g.fillStyle = pool;
+    g.fillRect(0, 0, w, h);
+    g.save();
+    g.globalCompositeOperation = 'overlay';
+    g.globalAlpha = 0.1;
+    const pop = g.createLinearGradient(0, 0, w, h);
+    pop.addColorStop(0, 'rgba(40,90,120,1)');
+    pop.addColorStop(1, 'rgba(150,110,60,1)');
+    g.fillStyle = pop;
+    g.fillRect(0, 0, w, h);
     g.restore();
     const flash = Math.max((o.cutFlash || 0) * 0.4, (o.hit || 0) * 0.22);
     if (flash > 0.01) {
@@ -2893,6 +2922,7 @@ label{color:#b4bac5}
       {
         x: leftX, z: 0, turn: 0.34, shirt: '#c7ff62', skin: '#e8b98f', hair: '#202a36',
         bob: Math.abs(step) * 0.035, swing: speaker === 'left' ? step : idle,
+        walk: walking, step, phase: 0.4,
         lean: speaker === 'left' ? 0.06 : 0,
         arm: speaker === 'left' && talking ? lift + Math.sin(t * 6) * 0.2 : 0,
         yaw: speaker === 'left' ? 0.34 : 0.16,
@@ -2903,6 +2933,7 @@ label{color:#b4bac5}
       {
         x: rightX, z: 0, turn: -0.34, shirt: '#ff9a62', skin: '#c9926a', hair: '#2c211c',
         bob: Math.abs(step) * 0.035, swing: speaker === 'right' ? -step : -idle,
+        walk: walking, step, phase: 2.1,
         lean: speaker === 'right' ? 0.06 : 0,
         arm: speaker === 'right' && talking ? lift + Math.sin(t * 6) * 0.2 : 0,
         yaw: speaker === 'right' ? -0.34 : -0.16,
@@ -2924,8 +2955,8 @@ label{color:#b4bac5}
     else if (kind === 'over') { eye = p3(lx + 0.62, 1.58, 1.0); look = p3(sx, 1.42, 0); }
     else if (kind === 'low') { eye = p3(sx * 0.15 + 0.1, 0.4, 3.3); look = p3(sx * 0.4, 1.5, 0); }
     else { eye = p3(0, 1.58, 4.9); look = p3(0, 1.2, 0); }
-    fov = fovOf(kind);
-    const progress = idx >= 0 ? Math.min(1, since / 2.4) : Math.min(1, t / 3);
+    fov = fovOf(kind) + Math.sin(t * 0.55) * 0.3;
+    const progress = idx >= 0 ? Math.min(1, since / 3) : Math.min(1, t / 3);
     const ease = p => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
     eye = pAdd(eye, pMul(pSub(look, eye), ease(progress) * 0.14));
     const swayX = Math.sin(t * 0.9) * h * 0.00005 + Math.sin(t * 2.3) * h * 0.00002;
@@ -3301,7 +3332,7 @@ label{color:#b4bac5}
     const done = new Promise(resolve => { rec.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' })); });
 
     const began = Date.now();
-    rec.start();
+    rec.start(200);
     await new Promise(resolve => {
       const frame = () => {
         const t = Math.min(total, (Date.now() - began) / 1000);
