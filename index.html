@@ -172,15 +172,16 @@
         <option value="12">Every 12 hours</option>
         <option value="24">Once a day</option>
       </select>
-      <label for="videoProvider">Video engine <span class="hint">Higgsfield is the animated one</span></label>
+      <label for="videoProvider">Video engine <span class="hint">the free way never charges</span></label>
       <select id="videoProvider">
-        <option value="higgsfield">Higgsfield — Kling 2.5 clips with sound</option>
-        <option value="pixverse">PixVerse — animated clips</option>
+        <option value="free">Free — AI voice over title cards (nothing charged)</option>
+        <option value="higgsfield">Higgsfield — pays per clip (about $0.26 for 5 s)</option>
+        <option value="pixverse">PixVerse — pays per clip</option>
       </select>
       <label for="videoKey">Video engine URL <span class="hint">optional · animated clips instead of title cards</span></label>
       <input id="videoKey" placeholder="https://your-worker.workers.dev" autocomplete="off" spellcheck="false">
       <div class="actions"><button class="chip" type="button" data-act="video-key">SAVE THE URL</button><button class="chip" type="button" data-act="engine-check">CHECK THE ENGINE</button><button class="chip" type="button" data-act="engine-copy">COPY THE PROXY CODE</button></div>
-      <p class="note">A web page cannot call the video engine directly — its API gives no browser permission, and its key must never sit in a public page. So the app calls one small proxy of your own. Five steps, once:</p>
+      <p class="note">The steps below are only for a paid engine — leave the engine on <b>Free</b> and nothing is ever charged. A web page cannot call a paid engine directly — its API gives no browser permission, and its key must never sit in a public page. So the app calls one small proxy of your own. Five steps, once, and only if you ever want to pay:</p>
       <div class="stack">
         <div class="step"><b>1</b><span>Press <b>COPY THE PROXY CODE</b> above — the code is on your clipboard.</span></div>
         <div class="step"><b>2</b><span>Open <b>dash.cloudflare.com</b> → <b>Workers &amp; Pages</b> → <b>Create</b> → <b>Start with Hello World</b> → <b>Deploy</b> → <b>Edit code</b>. Select all the code, paste yours over it, then <b>Deploy</b> again.</span></div>

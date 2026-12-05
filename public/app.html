@@ -496,15 +496,16 @@ label{color:#b4bac5}
         <option value="12">Every 12 hours</option>
         <option value="24">Once a day</option>
       </select>
-      <label for="videoProvider">Video engine <span class="hint">Higgsfield is the animated one</span></label>
+      <label for="videoProvider">Video engine <span class="hint">the free way never charges</span></label>
       <select id="videoProvider">
-        <option value="higgsfield">Higgsfield — Kling 2.5 clips with sound</option>
-        <option value="pixverse">PixVerse — animated clips</option>
+        <option value="free">Free — AI voice over title cards (nothing charged)</option>
+        <option value="higgsfield">Higgsfield — pays per clip (about $0.26 for 5 s)</option>
+        <option value="pixverse">PixVerse — pays per clip</option>
       </select>
       <label for="videoKey">Video engine URL <span class="hint">optional · animated clips instead of title cards</span></label>
       <input id="videoKey" placeholder="https://your-worker.workers.dev" autocomplete="off" spellcheck="false">
       <div class="actions"><button class="chip" type="button" data-act="video-key">SAVE THE URL</button><button class="chip" type="button" data-act="engine-check">CHECK THE ENGINE</button><button class="chip" type="button" data-act="engine-copy">COPY THE PROXY CODE</button></div>
-      <p class="note">A web page cannot call the video engine directly — its API gives no browser permission, and its key must never sit in a public page. So the app calls one small proxy of your own. Five steps, once:</p>
+      <p class="note">The steps below are only for a paid engine — leave the engine on <b>Free</b> and nothing is ever charged. A web page cannot call a paid engine directly — its API gives no browser permission, and its key must never sit in a public page. So the app calls one small proxy of your own. Five steps, once, and only if you ever want to pay:</p>
       <div class="stack">
         <div class="step"><b>1</b><span>Press <b>COPY THE PROXY CODE</b> above — the code is on your clipboard.</span></div>
         <div class="step"><b>2</b><span>Open <b>dash.cloudflare.com</b> → <b>Workers &amp; Pages</b> → <b>Create</b> → <b>Start with Hello World</b> → <b>Deploy</b> → <b>Edit code</b>. Select all the code, paste yours over it, then <b>Deploy</b> again.</span></div>
@@ -1811,19 +1812,27 @@ label{color:#b4bac5}
     try { localStorage.setItem(VIDEO_URL, String(value || '').trim().replace(/\/+$/, '')); return true; } catch (err) { return false; }
   }
 
+  // Only 'free' never spends money. A paid engine is off unless the user picks
+  // it and confirms its cost, so nothing can ever be charged by accident.
   function videoProviderGet() {
     try {
       const saved = String(localStorage.getItem(VIDEO_PROVIDER) || '').trim();
-      return saved === 'pixverse' ? 'pixverse' : 'higgsfield';
-    } catch (err) { return 'higgsfield'; }
+      return saved === 'pixverse' || saved === 'higgsfield' ? saved : 'free';
+    } catch (err) { return 'free'; }
   }
 
   function videoProviderSet(value) {
-    try { localStorage.setItem(VIDEO_PROVIDER, value === 'pixverse' ? 'pixverse' : 'higgsfield'); return true; } catch (err) { return false; }
+    try { localStorage.setItem(VIDEO_PROVIDER, value === 'pixverse' || value === 'higgsfield' ? value : 'free'); return true; } catch (err) { return false; }
   }
 
   function videoEngineName(provider) {
-    return provider === 'pixverse' ? 'PixVerse' : 'Higgsfield';
+    if (provider === 'pixverse') return 'PixVerse';
+    if (provider === 'higgsfield') return 'Higgsfield';
+    return 'the free way';
+  }
+
+  function videoPaid() {
+    return videoProviderGet() !== 'free' && Boolean(videoEngineGet());
   }
 
   function autoPrompt(best, ch) {
@@ -1840,7 +1849,9 @@ label{color:#b4bac5}
   }
 
   async function videoGenerate(prompt, onStatus) {
-    return videoProviderGet() === 'pixverse'
+    const provider = videoProviderGet();
+    if (provider === 'free') throw new Error('the free way is on — no paid engine is used, so nothing is charged');
+    return provider === 'pixverse'
       ? videoGeneratePixverse(prompt, onStatus)
       : videoGenerateHiggsfield(prompt, onStatus);
   }
@@ -1986,6 +1997,10 @@ label{color:#b4bac5}
   }
 
   async function engineCheck() {
+    if (videoProviderGet() === 'free') {
+      autoSay('The free way is on — the AI voice reads over your title cards, and nothing is charged.');
+      return;
+    }
     const base = videoEngineGet();
     if (!base) { toast('Add the video engine URL first.'); return; }
     autoSay('Checking the video engine…');
@@ -2025,7 +2040,7 @@ label{color:#b4bac5}
   // The media: the video engine when its key is set (a fully animated clip), or
   // the AI-voice title cards when it is not.
   async function autoMakeMedia(item, best, lines, ch) {
-    if (videoEngineGet()) {
+    if (videoPaid()) {
       autoSay('Writing the hook and the story…');
       const prompt = autoPrompt(best, ch);
       autoSay('Asking the video engine for a fully animated clip — this takes a few minutes…');
@@ -5459,9 +5474,19 @@ label{color:#b4bac5}
       return;
     }
     if (e.target.id === 'videoProvider') {
-      videoProviderSet(e.target.value);
+      const wanted = e.target.value;
+      if (wanted === 'pixverse' || wanted === 'higgsfield') {
+        const cost = wanted === 'higgsfield'
+          ? 'Higgsfield charges about $0.26 for a 5-second clip from your prepaid API balance.'
+          : 'PixVerse charges credits for every clip.';
+        if (!window.confirm(cost + ' Turn this paid engine on? Choose Cancel to stay free.')) {
+          e.target.value = videoProviderGet();
+          return;
+        }
+      }
+      videoProviderSet(wanted);
       renderAuto();
-      toast(videoEngineName(videoProviderGet()) + ' is the video engine now.');
+      toast(wanted === 'free' ? 'The free way is on — nothing is ever charged.' : videoEngineName(wanted) + ' is on — each clip costs money.');
       return;
     }
     if (e.target.id === 'liveAuto') {

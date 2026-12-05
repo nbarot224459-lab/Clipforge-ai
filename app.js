@@ -1099,19 +1099,27 @@
     try { localStorage.setItem(VIDEO_URL, String(value || '').trim().replace(/\/+$/, '')); return true; } catch (err) { return false; }
   }
 
+  // Only 'free' never spends money. A paid engine is off unless the user picks
+  // it and confirms its cost, so nothing can ever be charged by accident.
   function videoProviderGet() {
     try {
       const saved = String(localStorage.getItem(VIDEO_PROVIDER) || '').trim();
-      return saved === 'pixverse' ? 'pixverse' : 'higgsfield';
-    } catch (err) { return 'higgsfield'; }
+      return saved === 'pixverse' || saved === 'higgsfield' ? saved : 'free';
+    } catch (err) { return 'free'; }
   }
 
   function videoProviderSet(value) {
-    try { localStorage.setItem(VIDEO_PROVIDER, value === 'pixverse' ? 'pixverse' : 'higgsfield'); return true; } catch (err) { return false; }
+    try { localStorage.setItem(VIDEO_PROVIDER, value === 'pixverse' || value === 'higgsfield' ? value : 'free'); return true; } catch (err) { return false; }
   }
 
   function videoEngineName(provider) {
-    return provider === 'pixverse' ? 'PixVerse' : 'Higgsfield';
+    if (provider === 'pixverse') return 'PixVerse';
+    if (provider === 'higgsfield') return 'Higgsfield';
+    return 'the free way';
+  }
+
+  function videoPaid() {
+    return videoProviderGet() !== 'free' && Boolean(videoEngineGet());
   }
 
   function autoPrompt(best, ch) {
@@ -1128,7 +1136,9 @@
   }
 
   async function videoGenerate(prompt, onStatus) {
-    return videoProviderGet() === 'pixverse'
+    const provider = videoProviderGet();
+    if (provider === 'free') throw new Error('the free way is on — no paid engine is used, so nothing is charged');
+    return provider === 'pixverse'
       ? videoGeneratePixverse(prompt, onStatus)
       : videoGenerateHiggsfield(prompt, onStatus);
   }
@@ -1274,6 +1284,10 @@
   }
 
   async function engineCheck() {
+    if (videoProviderGet() === 'free') {
+      autoSay('The free way is on — the AI voice reads over your title cards, and nothing is charged.');
+      return;
+    }
     const base = videoEngineGet();
     if (!base) { toast('Add the video engine URL first.'); return; }
     autoSay('Checking the video engine…');
@@ -1313,7 +1327,7 @@
   // The media: the video engine when its key is set (a fully animated clip), or
   // the AI-voice title cards when it is not.
   async function autoMakeMedia(item, best, lines, ch) {
-    if (videoEngineGet()) {
+    if (videoPaid()) {
       autoSay('Writing the hook and the story…');
       const prompt = autoPrompt(best, ch);
       autoSay('Asking the video engine for a fully animated clip — this takes a few minutes…');
@@ -4747,9 +4761,19 @@
       return;
     }
     if (e.target.id === 'videoProvider') {
-      videoProviderSet(e.target.value);
+      const wanted = e.target.value;
+      if (wanted === 'pixverse' || wanted === 'higgsfield') {
+        const cost = wanted === 'higgsfield'
+          ? 'Higgsfield charges about $0.26 for a 5-second clip from your prepaid API balance.'
+          : 'PixVerse charges credits for every clip.';
+        if (!window.confirm(cost + ' Turn this paid engine on? Choose Cancel to stay free.')) {
+          e.target.value = videoProviderGet();
+          return;
+        }
+      }
+      videoProviderSet(wanted);
       renderAuto();
-      toast(videoEngineName(videoProviderGet()) + ' is the video engine now.');
+      toast(wanted === 'free' ? 'The free way is on — nothing is ever charged.' : videoEngineName(wanted) + ' is on — each clip costs money.');
       return;
     }
     if (e.target.id === 'liveAuto') {
