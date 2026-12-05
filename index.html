@@ -175,7 +175,14 @@
       <label for="videoKey">Video engine URL <span class="hint">optional · animated clips instead of title cards</span></label>
       <input id="videoKey" placeholder="https://your-worker.workers.dev" autocomplete="off" spellcheck="false">
       <div class="actions"><button class="chip" type="button" data-act="video-key">SAVE THE URL</button><button class="chip" type="button" data-act="engine-check">CHECK THE ENGINE</button><button class="chip" type="button" data-act="engine-copy">COPY THE PROXY CODE</button></div>
-      <p class="note">A web page cannot call the video engine directly — its API gives no browser permission, and its key must never sit in a public page. So the app calls one small proxy: press <b>COPY THE PROXY CODE</b>, paste it into a new Worker at dash.cloudflare.com, add your PixVerse key there as the secret <b>PIXVERSE_API_KEY</b>, deploy, then paste the Worker address here and press <b>CHECK THE ENGINE</b>. Without it, the AI-voice cards are used and the panel says so.</p>
+      <p class="note">A web page cannot call the video engine directly — its API gives no browser permission, and its key must never sit in a public page. So the app calls one small proxy of your own. Five steps, once:</p>
+      <div class="stack">
+        <div class="step"><b>1</b><span>Press <b>COPY THE PROXY CODE</b> above — the code is on your clipboard.</span></div>
+        <div class="step"><b>2</b><span>Open <b>dash.cloudflare.com</b> → <b>Workers &amp; Pages</b> → <b>Create</b> → <b>Start with Hello World</b> → <b>Deploy</b> → <b>Edit code</b>. Select all the code, paste yours over it, then <b>Deploy</b> again.</span></div>
+        <div class="step"><b>3</b><span>On that Worker open <b>Settings</b> → <b>Variables and Secrets</b> → <b>Add</b> → type <b>Secret</b>, name <b>PIXVERSE_API_KEY</b>, paste your key from platform.pixverse.ai → <b>Save</b>.</span></div>
+        <div class="step"><b>4</b><span>Copy the Worker's address, <span class="mono">https://&lt;name&gt;.&lt;account&gt;.workers.dev</span>, into the box above, then press <b>SAVE THE URL</b>.</span></div>
+        <div class="step"><b>5</b><span>Press <b>CHECK THE ENGINE</b>. It should say the proxy has its key — then <b>MAKE ONE NOW</b>.</span></div>
+      </div>
       <div class="result" id="autoStatus"></div>
       <div id="autoPick"></div>
       <p class="note">Needs Autopilot on and your YouTube channel connected — the AI reads YouTube with that connection. The AI voice downloads once, so the first video takes a while. Keep this tab open and it posts at the slot without another tap.</p>

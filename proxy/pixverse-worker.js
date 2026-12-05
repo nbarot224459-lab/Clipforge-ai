@@ -3,8 +3,10 @@
 // Why it exists: the video engine's API (app-api.pixverse.ai) sends no CORS
 // headers, so a browser page can never call it directly. This Worker adds the
 // browser permission, keeps the API key in a secret, and passes the calls on.
+// It also hands the finished video back to the page, because the engine's own
+// file link is closed to browsers too.
 //
-// Setup, once:
+// Setup, once (the app has this as five numbered steps too):
 //  1. dash.cloudflare.com → Workers & Pages → Create → Start with Hello World.
 //  2. Replace everything in the code editor with this file, then Deploy.
 //  3. On the Worker: Settings → Variables and Secrets → Add →
@@ -25,6 +27,18 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/' || url.pathname === '/health') {
       return Response.json({ ok: true, engine: 'pixverse', key: Boolean(env.PIXVERSE_API_KEY) }, { headers: cors });
+    }
+    if (url.pathname === '/download') {
+      const target = url.searchParams.get('url') || '';
+      if (!/^https:\/\//i.test(target)) {
+        return Response.json({ error: 'Only https links can be fetched.' }, { status: 400, headers: cors });
+      }
+      const file = await fetch(target);
+      if (!file.ok) return Response.json({ error: 'That link answered ' + file.status + '.' }, { status: 502, headers: cors });
+      const head = Object.assign({ 'Content-Type': file.headers.get('Content-Type') || 'video/mp4' }, cors);
+      const size = file.headers.get('Content-Length');
+      if (size) head['Content-Length'] = size;
+      return new Response(file.body, { status: 200, headers: head });
     }
     if (!env.PIXVERSE_API_KEY) {
       return Response.json({ error: 'Add PIXVERSE_API_KEY as a secret on this Worker.' }, { status: 500, headers: cors });

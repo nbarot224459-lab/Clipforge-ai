@@ -1019,6 +1019,18 @@
     if (url.pathname === '/' || url.pathname === '/health') {
       return Response.json({ ok: true, engine: 'pixverse', key: Boolean(env.PIXVERSE_API_KEY) }, { headers: cors });
     }
+    if (url.pathname === '/download') {
+      const target = url.searchParams.get('url') || '';
+      if (!/^https:\/\//i.test(target)) {
+        return Response.json({ error: 'Only https links can be fetched.' }, { status: 400, headers: cors });
+      }
+      const file = await fetch(target);
+      if (!file.ok) return Response.json({ error: 'That link answered ' + file.status + '.' }, { status: 502, headers: cors });
+      const head = Object.assign({ 'Content-Type': file.headers.get('Content-Type') || 'video/mp4' }, cors);
+      const size = file.headers.get('Content-Length');
+      if (size) head['Content-Length'] = size;
+      return new Response(file.body, { status: 200, headers: head });
+    }
     if (!env.PIXVERSE_API_KEY) {
       return Response.json({ error: 'Add PIXVERSE_API_KEY as a secret on this Worker.' }, { status: 500, headers: cors });
     }
@@ -1080,16 +1092,49 @@
       if (Number.isFinite(code) && code !== 0) throw new Error(data.ErrMsg || ('the engine said ' + code));
       return (data && data.Resp) || data || {};
     };
-    const started = await call('/openapi/v2/video/text/generate', {
-      prompt,
-      aspect_ratio: '9:16',
-      duration: 5,
-      model: 'v4.5',
-      quality: '540p',
-      water_mark: false,
-    });
+    // The engine renames its models; try the documented one, then a newer one,
+    // then let the account's default decide.
+    const shapes = [
+      { model: 'v4.5' },
+      { model: 'v6' },
+      {},
+    ];
+    let started = null;
+    let startError = null;
+    for (const shape of shapes) {
+      try {
+        started = await call('/openapi/v2/video/text/generate', Object.assign({
+          prompt,
+          aspect_ratio: '9:16',
+          duration: 5,
+          quality: '540p',
+          water_mark: false,
+        }, shape));
+        break;
+      } catch (err) {
+        startError = err;
+        if (!/model/i.test(String(err && err.message))) throw err;
+      }
+    }
+    if (!started) throw startError || new Error('the engine did not start the clip');
     const id = started.video_id || started.id || '';
     if (!id) throw new Error('the engine did not return a video id');
+
+    // The engine's own link is not open to this page either, so the file comes
+    // back through the proxy — otherwise a finished clip could never post alone.
+    const grab = async link => {
+      const ways = [base + '/download?url=' + encodeURIComponent(link), link];
+      for (const way of ways) {
+        try {
+          const file = await fetch(way);
+          if (!file.ok) continue;
+          const blob = await file.blob();
+          if (blob && blob.size) return blob;
+        } catch (err) { /* try the next way */ }
+      }
+      return null;
+    };
+
     for (let i = 0; i < 60; i++) {
       await new Promise(r => setTimeout(r, 5000));
       say('The engine is animating it — check ' + (i + 1) + ' of up to 60…');
@@ -1098,14 +1143,8 @@
       if (status === 7) throw new Error('the engine refused that prompt — reword the hook');
       if (status === 8) throw new Error('the engine could not make that clip');
       const url = body.url || body.video_url || '';
-      if (status === 1 && url) {
-        let blob = null;
-        try {
-          const file = await fetch(url);
-          if (file.ok) blob = await file.blob();
-        } catch (err) { /* the engine's link is shown instead */ }
-        return { url, blob };
-      }
+      const done = status === 1 || status === 0 || (url && !Number.isFinite(status));
+      if (done && url) return { url, blob: await grab(url) };
     }
     throw new Error('the engine took too long — try again');
   }
@@ -1114,17 +1153,23 @@
     const base = videoEngineGet();
     if (!base) { toast('Add the video engine URL first.'); return; }
     autoSay('Checking the video engine…');
-    try {
-      const res = await fetch(base + '/', { headers: { Accept: 'application/json' } });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || ('it responded ' + res.status));
-      if (data.engine !== 'pixverse') throw new Error('that address is not the proxy — it answered something else');
-      autoSay(data.key === false
-        ? 'The proxy answers, but PIXVERSE_API_KEY is not set on it yet — add that secret in the Worker settings.'
-        : 'The proxy answers and has its key. The AI can make fully animated clips now.');
-    } catch (err) {
-      autoSay('The engine did not answer: ' + (err && err.message ? err.message : String(err)) + ' — the address must be the Worker URL.');
+    let said = '';
+    for (const path of ['/', '/health']) {
+      try {
+        const res = await fetch(base + path, { headers: { Accept: 'application/json' } });
+        const data = await res.json().catch(() => ({}));
+        if (data && data.engine === 'pixverse') {
+          autoSay(data.key === false
+            ? 'The proxy answers, but PIXVERSE_API_KEY is not on it yet — add that secret under Settings → Variables and Secrets on the Worker.'
+            : 'The proxy answers and has its key — the AI can make fully animated clips now.');
+          return;
+        }
+        said = (data && data.error) || ('it answered ' + res.status);
+      } catch (err) {
+        said = err && err.message ? err.message : String(err);
+      }
     }
+    autoSay('The engine did not answer: ' + (said || 'no answer') + ' — the box needs the Worker address, not the dashboard page.');
   }
 
   // The media: the video engine when its key is set (a fully animated clip), or
@@ -1221,7 +1266,7 @@
 
       const media = await autoMakeMedia(item, best, lines, ch);
       if (autoPreview && autoPreview.url && autoPreview.url.indexOf('blob:') === 0) URL.revokeObjectURL(autoPreview.url);
-      autoPreview = { id: item.id, url: media.url, blob: media.blob };
+      autoPreview = { id: item.id, url: media.url };
       save();
       render();
       autoSay('Ready — “' + truncate(item.title, 44) + '” is waiting for your OK above. Nothing posts until you approve it.');
