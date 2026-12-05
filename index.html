@@ -40,6 +40,7 @@
 
   <nav id="tabs">
     <button data-view="autopilot" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span>Autopilot</span></button>
+    <button data-view="producer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18.5 15l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg><span>Producer</span></button>
     <button data-view="editor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h6"/></svg><span>Editor</span></button>
     <button data-view="schedule"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg><span>Schedule</span></button>
     <button data-view="library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16"/></svg><span>Library</span></button>
@@ -134,25 +135,6 @@
 
     <div id="runResults"></div>
 
-    <div class="panel" id="autoPanel">
-      <div class="tag">AI PRODUCER · AUTOMATIC</div>
-      <h2>The AI picks what to post</h2>
-      <p class="sub">It looks at YouTube with your channel, picks the video people are watching most, writes and voices its own take, makes the title, captions and tags, and shows it right here. <b>Nothing posts until you press APPROVE</b> — after that it uploads by itself at its slot, with no file to pick.</p>
-      <div class="actions"><button class="primary" id="autoToggle" type="button" data-act="auto-toggle">TURN THE AI PRODUCER ON</button><button class="ghost" type="button" data-act="auto-now">MAKE ONE NOW</button></div>
-      <label for="autoTopic">Topic to watch on YouTube <span class="hint">optional · empty means your channel</span></label>
-      <input id="autoTopic" placeholder="speedruns, games, highlights…" autocomplete="off">
-      <label for="autoEvery">How often the AI makes one</label>
-      <select id="autoEvery">
-        <option value="2">Every 2 hours</option>
-        <option value="6">Every 6 hours</option>
-        <option value="12">Every 12 hours</option>
-        <option value="24">Once a day</option>
-      </select>
-      <div class="result" id="autoStatus"></div>
-      <div id="autoPick"></div>
-      <p class="note">Needs Autopilot on and your YouTube channel connected — the AI reads YouTube with that connection. The AI voice downloads once, so the first video takes a while. Keep this tab open and it posts at the slot without another tap.</p>
-    </div>
-
     <div class="panel" id="ideaPanel">
       <div class="tag">MAKE A VIDEO FROM AN IDEA</div>
       <h2>Type an idea, get the video</h2>
@@ -172,6 +154,39 @@
       <div class="result" id="ideaStatus"></div>
       <div id="ideaPreview"></div>
       <p class="note">The video is yours: the AI reads the script over your own title cards and captions. It also lands in the Editor, so you can schedule or publish it like any other post.</p>
+    </div>
+  </section>
+
+  <section class="view" id="view-producer" hidden>
+    <div class="panel">
+      <div class="tag">AI PRODUCER · AUTOMATIC</div>
+      <h2>The AI picks what to post</h2>
+      <p class="sub">It looks at YouTube with your channel, picks the video people are watching most, writes and voices its own take, makes the title, captions and tags, and renders the video on this device. <b>Nothing posts until you press APPROVE</b> — after that it uploads by itself at its slot, with no file to pick.</p>
+      <div class="actions"><button class="primary" id="autoToggle" type="button" data-act="auto-toggle">TURN THE AI PRODUCER ON</button><button class="ghost" type="button" data-act="auto-now">MAKE ONE NOW</button></div>
+      <label for="autoTopic">Topic to watch on YouTube <span class="hint">optional · empty means your channel</span></label>
+      <input id="autoTopic" placeholder="speedruns, games, highlights…" autocomplete="off">
+      <label for="autoEvery">How often the AI makes one</label>
+      <select id="autoEvery">
+        <option value="2">Every 2 hours</option>
+        <option value="6">Every 6 hours</option>
+        <option value="12">Every 12 hours</option>
+        <option value="24">Once a day</option>
+      </select>
+      <div class="result" id="autoStatus"></div>
+      <div id="autoPick"></div>
+      <p class="note">Needs Autopilot on and your YouTube channel connected — the AI reads YouTube with that connection. The AI voice downloads once, so the first video takes a while. Keep this tab open and it posts at the slot without another tap.</p>
+    </div>
+
+    <div class="panel">
+      <div class="tag">HOW THIS TAB RUNS</div>
+      <h2>What happens without you</h2>
+      <div class="stack">
+        <div class="step"><b>1</b><span>With Autopilot on, it looks at YouTube on your schedule and picks the video with the most views per day for your topic.</span></div>
+        <div class="step"><b>2</b><span>It writes and voices its own take, makes the title, captions, description and tags, and renders the video on this device.</span></div>
+        <div class="step"><b>3</b><span>Everything waits above. Press <b>APPROVE</b> — that is the only tap, and nothing posts without it.</span></div>
+        <div class="step"><b>4</b><span>At its slot it uploads by itself from the copy kept on this phone. If the tab was closed, it posts on the next open.</span></div>
+      </div>
+      <div class="actions"><button class="ghost" type="button" data-act="goto" data-view-target="autopilot">THE OTHER WAY — CLIP A LINK →</button></div>
     </div>
   </section>
 

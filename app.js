@@ -2614,7 +2614,7 @@
    * ------------------------------------------------------------------ */
   let view = (location.hash || '#autopilot').replace('#', '');
   let editorId = '';
-  const VIEWS = ['autopilot', 'editor', 'schedule', 'library', 'settings'];
+  const VIEWS = ['autopilot', 'producer', 'editor', 'schedule', 'library', 'settings'];
 
   function setView(next) {
     view = VIEWS.includes(next) ? next : 'autopilot';
@@ -2625,7 +2625,8 @@
   }
 
   function renderActive() {
-    if (view === 'autopilot') { renderBrain(); renderLive(); renderAuto(); renderIdeaPanel(); renderQuality(); renderRunResults(); }
+    if (view === 'autopilot') { renderBrain(); renderLive(); renderIdeaPanel(); renderQuality(); renderRunResults(); }
+    else if (view === 'producer') renderAuto();
     else if (view === 'editor') { renderEditor(); renderAiPanel(); renderQuality(); }
     else if (view === 'schedule') renderSchedule();
     else if (view === 'library') renderLibrary();

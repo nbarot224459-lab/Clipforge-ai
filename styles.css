@@ -174,7 +174,7 @@ footer{border-top:1px solid #252832;margin-top:50px;padding-top:20px;color:#666e
   .stat span{font-size:8px;letter-spacing:1.1px}
 
   /* app-style bottom tab bar */
-  #tabs{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0;padding:5px 5px calc(5px + env(safe-area-inset-bottom));background:rgba(10,12,16,.97);backdrop-filter:blur(14px);border-top:1px solid #232a35;border-bottom:0;display:grid;grid-template-columns:repeat(5,1fr);gap:2px}
+  #tabs{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0;padding:5px 5px calc(5px + env(safe-area-inset-bottom));background:rgba(10,12,16,.97);backdrop-filter:blur(14px);border-top:1px solid #232a35;border-bottom:0;display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
   #tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:transparent;padding:6px 2px;font-size:8.5px;letter-spacing:.4px;min-height:50px;border-radius:10px;color:#8b93a1}
   #tabs button.active{background:rgba(199,255,98,.09);color:#c7ff62;border:0}
   #tabs svg{display:block;width:20px;height:20px}
