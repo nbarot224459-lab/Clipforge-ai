@@ -1798,42 +1798,147 @@
     g.closePath();
   }
 
-  // A blocky character, in the flat style story reels use: a box head, a box
-  // body, square arms and legs, a face that moves with the voice, and a name.
-  function framePerson(g, x, y, u, opts) {
-    const head = u * 0.86;
-    const bodyW = u * 0.9;
-    const bodyH = u * 1.05;
-    const legH = u * 0.7;
-    const feetY = y - opts.bob;
-    const torsoTop = feetY - legH - bodyH;
-    const headTop = torsoTop - head;
-    g.save();
-    g.translate(x, 0);
-    g.fillStyle = '#1f2630';
-    g.fillRect(-bodyW * 0.34, feetY - legH, bodyW * 0.26, legH);
-    g.fillRect(bodyW * 0.08, feetY - legH, bodyW * 0.26, legH);
-    g.fillStyle = opts.shirt;
-    g.fillRect(-bodyW / 2, torsoTop, bodyW, bodyH);
-    g.fillRect(-bodyW / 2 - u * 0.2, torsoTop + bodyH * 0.08, u * 0.2, bodyH * 0.62);
-    g.fillRect(bodyW / 2, torsoTop + bodyH * 0.08, u * 0.2, bodyH * 0.62);
-    g.fillStyle = opts.skin;
-    g.fillRect(-head / 2, headTop, head, head);
-    g.fillStyle = '#171c23';
-    g.fillRect(-head * 0.26, headTop + head * 0.34, head * 0.14, head * 0.16);
-    g.fillRect(head * 0.12, headTop + head * 0.34, head * 0.14, head * 0.16);
-    const open = opts.talking ? 0.55 + 0.45 * Math.abs(Math.sin(opts.time * 9)) : 1;
-    g.fillRect(-head * 0.2, headTop + head * 0.62, head * 0.4 * open, head * 0.09);
-    const label = String(opts.name || '');
-    g.textAlign = 'center';
-    g.font = '700 ' + Math.round(u * 0.2) + 'px Inter, Arial, sans-serif';
-    const wide = g.measureText(label).width + u * 0.16;
-    g.fillStyle = 'rgba(9,12,17,0.9)';
-    g.fillRect(-wide / 2, headTop - u * 0.34, wide, u * 0.26);
-    g.fillStyle = '#c7ff62';
-    g.fillText(label, 0, headTop - u * 0.32);
-    g.textAlign = 'left';
-    g.restore();
+  // ---- A small 3D engine, written here so the app needs nothing installed ----
+  function p3(x, y, z) { return { x, y, z }; }
+  function pAdd(a, b) { return p3(a.x + b.x, a.y + b.y, a.z + b.z); }
+  function pSub(a, b) { return p3(a.x - b.x, a.y - b.y, a.z - b.z); }
+  function pMul(a, k) { return p3(a.x * k, a.y * k, a.z * k); }
+  function pDot(a, b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+  function pCross(a, b) { return p3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); }
+  function pNorm(a) { const l = Math.hypot(a.x, a.y, a.z) || 1; return p3(a.x / l, a.y / l, a.z / l); }
+  function rotXv(v, a) { const c = Math.cos(a), s = Math.sin(a); return p3(v.x, v.y * c - v.z * s, v.y * s + v.z * c); }
+  function rotYv(v, a) { const c = Math.cos(a), s = Math.sin(a); return p3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
+  function rotZv(v, a) { const c = Math.cos(a), s = Math.sin(a); return p3(v.x * c - v.y * s, v.x * s + v.y * c, v.z); }
+
+  function shotCamera(eye, look, w, h, fov) {
+    const forward = pNorm(pSub(look, eye));
+    const right = pNorm(pCross(forward, p3(0, 1, 0)));
+    const up = pCross(right, forward);
+    return { eye, forward, right, up, focal: (h / 2) / Math.tan((fov * Math.PI) / 360), cx: w / 2, cy: h / 2 };
+  }
+
+  function shotPoint(cam, p) {
+    const d = pSub(p, cam.eye);
+    const z = pDot(d, cam.forward);
+    if (z < 0.06) return null;
+    return { x: cam.cx + (pDot(d, cam.right) / z) * cam.focal, y: cam.cy - (pDot(d, cam.up) / z) * cam.focal, z };
+  }
+
+  function shadeHex(hex, k) {
+    const n = parseInt(String(hex).replace('#', ''), 16);
+    const r = Math.min(255, Math.round(((n >> 16) & 255) * k));
+    const g = Math.min(255, Math.round(((n >> 8) & 255) * k));
+    const b = Math.min(255, Math.round((n & 255) * k));
+    return 'rgb(' + r + ',' + g + ',' + b + ')';
+  }
+
+  function shotFace(scene, cam, points, color, k) {
+    const flat = [];
+    let depth = 0;
+    for (const p of points) {
+      const q = shotPoint(cam, p);
+      if (!q) return;
+      flat.push(q);
+      depth += q.z;
+    }
+    scene.push({ points: flat, depth: depth / points.length, color: shadeHex(color, k) });
+  }
+
+  // One box: centre, size, and a turn round each axis (x first, then y, then z).
+  function shotBox(scene, cam, center, size, turn, color) {
+    const hx = size.x / 2, hy = size.y / 2, hz = size.z / 2;
+    const spots = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]];
+    const corners = spots.map(s => {
+      let v = p3(hx * s[0], hy * s[1], hz * s[2]);
+      v = rotXv(v, turn.x || 0);
+      v = rotYv(v, turn.y || 0);
+      v = rotZv(v, turn.z || 0);
+      return pAdd(center, v);
+    });
+    shotFace(scene, cam, [corners[3], corners[2], corners[6], corners[7]], color, 1.14);
+    shotFace(scene, cam, [corners[4], corners[5], corners[6], corners[7]], color, 1);
+    shotFace(scene, cam, [corners[0], corners[1], corners[2], corners[3]], color, 0.66);
+    shotFace(scene, cam, [corners[0], corners[3], corners[7], corners[4]], color, 0.78);
+    shotFace(scene, cam, [corners[1], corners[5], corners[6], corners[2]], color, 0.9);
+    shotFace(scene, cam, [corners[0], corners[4], corners[5], corners[1]], color, 0.54);
+  }
+
+  function shotEncode(scene, g) {
+    scene.sort((a, b) => b.depth - a.depth);
+    for (const face of scene) {
+      g.beginPath();
+      g.moveTo(face.points[0].x, face.points[0].y);
+      for (let i = 1; i < face.points.length; i++) g.lineTo(face.points[i].x, face.points[i].y);
+      g.closePath();
+      g.fillStyle = face.color;
+      g.fill();
+      g.strokeStyle = face.color;
+      g.lineWidth = 1;
+      g.stroke();
+    }
+  }
+
+  function storyEmotion(text) {
+    const line = String(text || '').toLowerCase();
+    if (/(haha|lol|laugh|fun|love|great|best|yay|happy|nice|yes)/.test(line)) return 'happy';
+    if (/(stop|no!|angry|mad|hate|never|don't)/.test(line)) return 'angry';
+    if (/(what|whoa|wow|really|!!|\?\?)/.test(line)) return 'surprised';
+    if (/(sad|sorry|cry|miss|alone|broke)/.test(line)) return 'sad';
+    if (/(teleport|fail|wrong|lost|crash|died|oops|why|help)/.test(line)) return 'worried';
+    return 'neutral';
+  }
+
+  // A blocky character with joints: it walks, turns, looks and feels.
+  function storyFigure(scene, cam, who) {
+    const face = who.turn || 0;
+    const swing = who.swing || 0;
+    const base = p3(who.x, who.bob || 0, who.z || 0);
+    const part = (pivot, offset, rot, size, color) => {
+      let off = rotXv(offset, rot.x || 0);
+      off = rotYv(off, rot.y || 0);
+      off = rotZv(off, rot.z || 0);
+      off = rotYv(off, face);
+      const root = rotYv(pivot, face);
+      const center = pAdd(pAdd(base, root), off);
+      shotBox(scene, cam, center, size, { x: rot.x || 0, y: (rot.y || 0) + face, z: rot.z || 0 }, color);
+      return center;
+    };
+    const shirt = who.shirt, skin = who.skin;
+    part(p3(0, 0.95, 0), p3(0, -0.02, 0), { x: who.lean || 0, y: 0, z: 0 }, p3(0.68, 0.95, 0.36), shirt);
+    part(p3(-0.18, 0.95, 0), p3(0, -0.42, 0), { x: swing, y: 0, z: 0 }, p3(0.2, 0.82, 0.2), '#232b36');
+    part(p3(0.18, 0.95, 0), p3(0, -0.42, 0), { x: -swing, y: 0, z: 0 }, p3(0.2, 0.82, 0.2), '#232b36');
+    part(p3(-0.42, 1.4, 0), p3(0, -0.3, 0), { x: -swing * 0.8 + (who.arm || 0), y: 0, z: 0 }, p3(0.17, 0.62, 0.17), shirt);
+    part(p3(0.42, 1.4, 0), p3(0, -0.3, 0), { x: swing * 0.8 - (who.arm || 0), y: 0, z: 0 }, p3(0.17, 0.62, 0.17), shirt);
+    const headRot = { x: who.pitch || 0, y: who.yaw || 0, z: 0 };
+    const head = part(p3(0, 1.5, 0), p3(0, 0.28, 0), headRot, p3(0.54, 0.54, 0.5), skin);
+    const fA = face + (who.yaw || 0);
+    const put = (fx, fy, fz, size, color) => {
+      const off = rotYv(rotXv(p3(fx, fy, fz), headRot.x), fA);
+      shotBox(scene, cam, pAdd(head, off), size, { x: headRot.x, y: fA, z: 0 }, color);
+    };
+    const blink = who.blink ? 0.2 : 1;
+    put(-0.12, 0.06, 0.26, p3(0.1, 0.09 * blink, 0.03), '#141a22');
+    put(0.12, 0.06, 0.26, p3(0.1, 0.09 * blink, 0.03), '#141a22');
+    const mood = who.emotion || 'neutral';
+    const browUp = mood === 'surprised' ? 0.04 : mood === 'sad' ? -0.01 : 0;
+    put(-0.12, 0.17 + browUp, 0.25, p3(0.13, 0.03, 0.03), '#0f141a');
+    put(0.12, 0.17 + browUp, 0.25, p3(0.13, 0.03, 0.03), '#0f141a');
+    const talk = who.talking ? 0.55 + 0.45 * Math.abs(Math.sin((who.time || 0) * 11)) : 0;
+    const open = mood === 'surprised' ? 0.16 : Math.max(0.035, talk * 0.13);
+    const wide = mood === 'angry' ? 0.2 : mood === 'sad' ? 0.11 : mood === 'happy' ? 0.19 : 0.15;
+    put(0, -0.11, 0.26, p3(wide, open, 0.03), '#0f141a');
+  }
+
+  function storyRoom(scene, cam) {
+    shotBox(scene, cam, p3(0, -0.12, 0), p3(9, 0.24, 9), {}, '#161d26');
+    shotBox(scene, cam, p3(0, 1.9, -2.6), p3(9, 4, 0.24), {}, '#121923');
+    shotBox(scene, cam, p3(-4.3, 1.9, 0), p3(0.24, 4, 9), {}, '#141c26');
+    shotBox(scene, cam, p3(0, 0.02, 0), p3(4.6, 0.03, 3.2), {}, '#1d2531');
+    shotBox(scene, cam, p3(-1.5, 2.3, -2.44), p3(1.9, 1.3, 0.06), {}, '#d8ff8f');
+    shotBox(scene, cam, p3(-1.5, 2.3, -2.47), p3(0.09, 1.3, 0.02), {}, '#0d131b');
+    shotBox(scene, cam, p3(1.9, 0.42, -1.4), p3(0.9, 0.84, 0.9), {}, '#2a3441');
+    shotBox(scene, cam, p3(1.9, 0.9, -1.4), p3(1.05, 0.12, 1.05), {}, '#39465a');
+    shotBox(scene, cam, p3(-2.6, 1.6, -1.9), p3(0.5, 0.5, 0.5), {}, '#c7ff62');
   }
 
   function drawAiFrame(g, o) {
@@ -1843,131 +1948,135 @@
     const line = idx >= 0 ? String(o.spoken[idx] || '') : '';
     const since = idx >= 0 ? Math.max(0, t - o.starts[idx]) : 0;
     const speaker = idx % 2 === 0 ? 'left' : 'right';
+    const last = idx >= o.starts.length - 1;
+    const walking = Math.max(0, 1 - t / 2.2);
+    const step = Math.sin(t * 9) * 0.42 * walking;
+    const idle = Math.sin(t * 1.7) * 0.08;
+    const emotion = storyEmotion(line);
+    const talking = idx >= 0;
+    const blink = Math.sin(t * 1.9) > 0.995;
 
-    g.save();
-    const zoom = 1 + 0.035 * Math.min(1, t / Math.max(1, o.total));
-    g.translate(w / 2, h / 2);
-    g.scale(zoom, zoom);
-    g.translate(-w / 2, -h / 2);
+    const leftX = -1.05 - 2.4 * walking;
+    const rightX = 1.05 + 2.4 * walking;
+    const figures = [
+      {
+        x: leftX, z: 0, turn: 0.34, shirt: '#c7ff62', skin: '#e8b98f',
+        bob: Math.abs(step) * 0.035, swing: speaker === 'left' ? step : idle,
+        lean: speaker === 'left' ? 0.06 : 0,
+        arm: speaker === 'left' && talking ? -0.9 + Math.sin(t * 6) * 0.2 : 0,
+        yaw: speaker === 'left' ? 0.34 : 0.16,
+        pitch: speaker === 'left' && talking ? Math.sin(t * 6) * 0.06 : 0,
+        time: t, talking: talking && speaker === 'left',
+        emotion: speaker === 'left' ? emotion : 'neutral', blink,
+      },
+      {
+        x: rightX, z: 0, turn: -0.34, shirt: '#ff9a62', skin: '#c9926a',
+        bob: Math.abs(step) * 0.035, swing: speaker === 'right' ? -step : -idle,
+        lean: speaker === 'right' ? 0.06 : 0,
+        arm: speaker === 'right' && talking ? -0.9 + Math.sin(t * 6) * 0.2 : 0,
+        yaw: speaker === 'right' ? -0.34 : -0.16,
+        pitch: speaker === 'right' && talking ? Math.sin(t * 6) * 0.06 : 0,
+        time: t, talking: talking && speaker === 'right',
+        emotion: speaker === 'right' ? emotion : 'neutral', blink,
+      },
+    ];
+
+    // The camera cuts at every line: wide, medium, over the shoulder, low,
+    // close — and the last line gets the closest shot of all.
+    const kinds = ['wide', 'medium', 'over', 'low', 'close', 'medium', 'wide'];
+    let kind = kinds[idx % kinds.length];
+    if (idx >= 0 && last) kind = 'close';
+    const sx = speaker === 'left' ? figures[0].x : figures[1].x;
+    const lx = speaker === 'left' ? figures[1].x : figures[0].x;
+    const fovOf = k => k === 'medium' ? 34 : k === 'close' ? 30 : k === 'over' ? 33 : k === 'low' ? 46 : 42;
+    let eye, look, fov;
+    if (kind === 'medium') { eye = p3(sx * 0.5 + 0.2, 1.5, 2.6); look = p3(sx, 1.4, 0); }
+    else if (kind === 'close') { eye = p3(sx + 0.6, 1.72, 1.5); look = p3(sx, 1.55, 0); }
+    else if (kind === 'over') { eye = p3(lx + 0.62, 1.58, 1.0); look = p3(sx, 1.42, 0); }
+    else if (kind === 'low') { eye = p3(sx * 0.15 + 0.1, 0.4, 3.3); look = p3(sx * 0.4, 1.5, 0); }
+    else { eye = p3(0, 1.58, 4.9); look = p3(0, 1.2, 0); }
+    fov = fovOf(kind);
+    const progress = idx >= 0 ? Math.min(1, since / 2.4) : Math.min(1, t / 3);
+    eye = pAdd(eye, pMul(pSub(look, eye), progress * 0.1));
+    const cam = shotCamera(eye, look, w, h, fov);
+
+    const scene = [];
+    storyRoom(scene, cam);
+    storyFigure(scene, cam, figures[0]);
+    storyFigure(scene, cam, figures[1]);
+    shotEncode(scene, g);
+
+    // A soft vignette, so the room reads as a shot rather than flat shapes.
+    const veil = g.createRadialGradient(w / 2, h * 0.45, w * 0.2, w / 2, h * 0.45, w * 1.1);
+    veil.addColorStop(0, 'rgba(0,0,0,0)');
+    veil.addColorStop(1, 'rgba(0,0,0,0.55)');
+    g.fillStyle = veil;
+    g.fillRect(0, 0, w, h);
     g.textBaseline = 'top';
 
-    // The room: a wall, a window, and a floor that runs to the bottom.
-    const wall = g.createLinearGradient(0, 0, 0, h);
-    wall.addColorStop(0, '#141b25');
-    wall.addColorStop(0.55, '#101720');
-    wall.addColorStop(1, '#0a0e14');
-    g.fillStyle = wall;
-    g.fillRect(-w, -h, w * 3, h * 3);
-
-    const floorY = h * 0.7;
-    g.fillStyle = '#080b10';
-    g.fillRect(-w, floorY, w * 3, h * 2);
-
-    const glowX = w * (0.5 + 0.2 * Math.sin(t * 0.5));
-    const glow = g.createRadialGradient(glowX, h * 0.42, 0, glowX, h * 0.42, w * 1.1);
-    glow.addColorStop(0, 'rgba(199,255,98,0.13)');
-    glow.addColorStop(1, 'rgba(199,255,98,0)');
-    g.fillStyle = glow;
-    g.fillRect(0, 0, w, h);
-
-    g.strokeStyle = 'rgba(199,255,98,0.18)';
-    g.lineWidth = Math.max(2, w * 0.0025);
-    for (let i = -4; i <= 7; i++) {
-      g.beginPath();
-      g.moveTo(w * 0.5 + i * w * 0.08, floorY);
-      g.lineTo(w * 0.5 + i * w * 0.2, h);
-      g.stroke();
+    // Names, pinned over each head in the 3D room.
+    const otherName = o.item && o.item.source && o.item.source.channel ? truncate(String(o.item.source.channel).toUpperCase(), 11) : 'THEM';
+    const tags = [[figures[0], 'YOU'], [figures[1], otherName]];
+    g.textAlign = 'center';
+    g.font = '700 ' + Math.round(w * 0.03) + 'px Inter, Arial, sans-serif';
+    for (const pair of tags) {
+      const head = shotPoint(cam, p3(pair[0].x, 2.05 + (pair[0].bob || 0), pair[0].z));
+      if (!head) continue;
+      const wide = g.measureText(pair[1]).width + w * 0.04;
+      g.fillStyle = 'rgba(9,12,17,0.86)';
+      g.fillRect(head.x - wide / 2, head.y - w * 0.055, wide, w * 0.052);
+      g.fillStyle = '#c7ff62';
+      g.fillText(pair[1], head.x, head.y - w * 0.052);
     }
-    g.beginPath();
-    g.moveTo(0, floorY);
-    g.lineTo(w, floorY);
-    g.strokeStyle = 'rgba(255,255,255,0.2)';
-    g.stroke();
-
-    const wx = w * 0.66, wy = h * 0.2, ww = w * 0.22, wh = h * 0.15;
-    g.fillStyle = 'rgba(199,255,98,' + (0.12 + 0.04 * Math.sin(t * 0.9)).toFixed(3) + ')';
-    g.fillRect(wx, wy, ww, wh);
-    g.strokeStyle = 'rgba(255,255,255,0.24)';
-    g.strokeRect(wx, wy, ww, wh);
-    g.beginPath();
-    g.moveTo(wx + ww / 2, wy);
-    g.lineTo(wx + ww / 2, wy + wh);
-    g.moveTo(wx, wy + wh / 2);
-    g.lineTo(wx + ww, wy + wh / 2);
-    g.stroke();
-
-    // Two blocky characters; the line decides who talks.
-    const u = Math.round(h * 0.082);
-    const bob = Math.sin(t * 2.4) * h * 0.004;
-    const other = o.item && o.item.source && o.item.source.channel
-      ? truncate(String(o.item.source.channel).toUpperCase(), 11)
-      : 'THEM';
-    framePerson(g, w * 0.24, floorY + h * 0.02, u, { name: 'YOU', shirt: '#c7ff62', skin: '#e8b98f', bob, time: t, talking: idx >= 0 && speaker === 'left' });
-    framePerson(g, w * 0.76, floorY + h * 0.02, u, { name: other, shirt: '#ff9a62', skin: '#c9926a', bob: -bob, time: t, talking: idx >= 0 && speaker === 'right' });
+    g.textAlign = 'left';
 
     // The line lands in a speech bubble, typed as the voice says it.
     if (line) {
-      g.textAlign = 'left';
       g.font = '700 ' + Math.round(w * 0.036) + 'px Inter, Arial, sans-serif';
       const typed = line.slice(0, Math.max(0, Math.floor(since * 26)));
-      const words = wrapWords(g, typed || ' ', w * 0.66, Math.round(w * 0.048));
+      const words = wrapWords(g, typed || ' ', w * 0.64, Math.round(w * 0.048));
       const widest = words.reduce((m, word) => Math.max(m, word.x), 0);
       const boxW = Math.min(w - pad * 1.4, Math.max(w * 0.42, widest + w * 0.1));
       const boxH = (words.length ? words[words.length - 1].y : 0) + w * 0.105;
-      const boxX = speaker === 'left' ? w * 0.08 : w - boxW - w * 0.08;
-      const boxY = h * 0.34;
+      const boxX = speaker === 'left' ? w * 0.07 : w - boxW - w * 0.07;
+      const boxY = h * 0.16;
       g.globalAlpha = Math.min(1, since / 0.25);
       g.fillStyle = '#f6f8fb';
       frameRoundBox(g, boxX, boxY, boxW, boxH, w * 0.03);
       g.fill();
-      const tailX = speaker === 'left' ? boxX + boxW * 0.3 : boxX + boxW * 0.7;
-      g.beginPath();
-      g.moveTo(tailX - w * 0.02, boxY + boxH - 2);
-      g.lineTo(tailX + w * 0.02, boxY + boxH - 2);
-      g.lineTo(tailX, boxY + boxH + w * 0.035);
-      g.closePath();
-      g.fill();
       g.fillStyle = '#0c1017';
-      words.forEach(word => g.fillText(word.word, boxX + w * 0.045 + word.x, boxY + w * 0.045 + word.y));
+      words.forEach(word => g.fillText(word.word, boxX + w * 0.04 + word.x, boxY + w * 0.042 + word.y));
       g.globalAlpha = 1;
     }
 
     // The hook across the top, its words landing one by one.
-    g.textAlign = 'left';
     g.fillStyle = '#c7ff62';
-    g.font = '700 ' + Math.round(w * 0.026) + 'px Inter, Arial, sans-serif';
-    g.fillText('AI STORY · CLIPFORGE', pad, pad);
-
-    g.textAlign = 'right';
-    g.fillStyle = '#8b93a1';
-    g.font = '600 ' + Math.round(w * 0.023) + 'px Inter, Arial, sans-serif';
-    g.fillText(o.item.idea ? 'FROM AN IDEA' : fmtStamp(o.item.start) + '–' + fmtStamp(o.item.end), w - pad, pad);
-    g.textAlign = 'left';
+    g.font = '700 ' + Math.round(w * 0.024) + 'px Inter, Arial, sans-serif';
+    g.fillText('CLIPFORGE STORY · ' + (kind === 'wide' ? 'WIDE SHOT' : kind === 'close' ? 'CLOSE UP' : kind === 'over' ? 'OVER THE SHOULDER' : kind === 'low' ? 'LOW ANGLE' : 'MEDIUM SHOT'), pad, pad);
 
     g.fillStyle = '#f5f7fa';
-    g.font = '800 ' + Math.round(w * 0.06) + 'px Inter, Arial, sans-serif';
-    const title = wrapWords(g, o.title, w - pad * 2, Math.round(w * 0.07));
+    g.font = '800 ' + Math.round(w * 0.052) + 'px Inter, Arial, sans-serif';
+    const title = wrapWords(g, o.title, w - pad * 2, Math.round(w * 0.06));
     const show = Math.min(1, t) * title.length;
     title.forEach((word, i) => {
       if (i >= show) return;
       const rise = Math.max(0, 1 - (show - i));
       g.globalAlpha = Math.min(1, 1 - rise);
-      g.fillText(word.word, pad + word.x, h * 0.085 + word.y + rise * h * 0.02);
+      g.fillText(word.word, pad + word.x, h - h * 0.205 + word.y + rise * h * 0.015);
     });
     g.globalAlpha = 1;
 
     g.fillStyle = '#7c8390';
     g.font = '600 ' + Math.round(w * 0.022) + 'px Inter, Arial, sans-serif';
-    g.fillText(o.item.idea ? 'MADE WITH CLIPFORGE · AI VOICE' : 'SOURCE · ' + truncate(o.item.source.channel + ' — ' + o.item.source.title, 64), pad, h - h * 0.155);
+    g.fillText(o.item.idea ? 'MADE WITH CLIPFORGE · AI VOICE' : 'SOURCE · ' + truncate(o.item.source.channel + ' — ' + o.item.source.title, 64), pad, h - h * 0.105);
     g.fillStyle = '#c7ff62';
-    g.fillText(o.item.idea ? 'YOUR OWN STORY · NO FOOTAGE USED' : 'FULL STREAM LINKED IN THE POST', pad, h - h * 0.125);
+    g.fillText(o.item.idea ? 'YOUR OWN STORY · NO FOOTAGE USED' : 'FULL STREAM LINKED IN THE POST', pad, h - h * 0.078);
 
-    const barY = h - h * 0.085;
-    g.fillStyle = 'rgba(255,255,255,0.10)';
+    const barY = h - h * 0.045;
+    g.fillStyle = 'rgba(255,255,255,0.12)';
     g.fillRect(pad, barY, w - pad * 2, 6);
     g.fillStyle = '#c7ff62';
     g.fillRect(pad, barY, (w - pad * 2) * Math.min(1, t / Math.max(1, o.total)), 6);
-    g.restore();
   }
 
   async function aiRecord(item, wavs) {
