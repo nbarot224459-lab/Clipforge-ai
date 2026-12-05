@@ -996,13 +996,48 @@
     return ideas[h % ideas.length];
   }
 
+  // The story remembers: a series keeps its name, its two characters, the
+  // parts already made and what each one said, so the next part continues it.
+  function storySeries(ch) {
+    const auto = ch.auto;
+    if (!auto.series || typeof auto.series !== 'object') auto.series = { name: '', next: 1, cast: null, parts: [] };
+    const series = auto.series;
+    if (!Array.isArray(series.parts)) series.parts = [];
+    if (!Number.isFinite(series.next) || series.next < 1) series.next = series.parts.length + 1;
+    if (!series.name) series.name = auto.topic || ch.name || 'Your story';
+    return series;
+  }
+
   function autoScript(pick, ch) {
+    const series = storySeries(ch);
+    const part = series.next;
+    const previous = series.parts[series.parts.length - 1] || null;
+    const cast = series.cast || { them: String((pick && pick.channel) || '').trim() || 'THEM' };
     const clean = String((pick && pick.title) || '').replace(/\s*[|–—].*$/, '').replace(/[“”"]/g, '').replace(/#\w+/g, '').trim();
     const topic = String(ch.auto.topic || '').trim();
     const thing = truncate(clean || topic || 'this', 58);
-    const who = String((pick && pick.channel) || '').trim();
+    const who = String(cast.them || '').trim();
     const lesson = storyLesson(thing, topic);
     const said = thing.replace(/[.!?]+$/, '');
+    if (part > 1 && previous) {
+      const recapRaw = truncate(String(previous.summary || 'it all went wrong'), 70);
+      const recap = recapRaw.charAt(0).toLowerCase() + recapRaw.slice(1);
+      return {
+        title: truncate('Part ' + part + ' — “' + thing + '”', 95),
+        part,
+        cast,
+        lines: [
+          { who: 'you', text: 'Last time, ' + recap, emotion: 'neutral', action: 'enter' },
+          { who: 'them', text: 'And you thought part ' + part + ' would fix it?', emotion: 'surprised' },
+          { who: 'you', text: 'I had to. Something else broke right after that.', emotion: 'worried' },
+          { who: 'them', text: 'What broke this time?', emotion: 'neutral' },
+          { who: 'you', text: 'The plan worked — until it did not.', emotion: 'worried', action: 'step' },
+          { who: 'them', text: 'So what now?', emotion: 'surprised' },
+          { who: 'you', text: lesson, emotion: 'happy', action: 'gesture' },
+          { who: 'you', text: 'Part ' + (part + 1) + '? You are going to want to see it.', emotion: 'happy', action: 'point' },
+        ],
+      };
+    }
     const lines = [
       { who: 'you', text: 'Okay — everyone keeps telling me “' + said + '” is impossible.', emotion: 'surprised', action: 'enter' },
       { who: 'them', text: who ? who + ' made this look easy. It is not.' : 'Because it is. We tried it and it fell apart.', emotion: 'worried' },
@@ -1013,7 +1048,12 @@
       { who: 'you', text: lesson, emotion: 'happy', action: 'gesture' },
       { who: 'you', text: 'Try it once today — then tell me what happened.', emotion: 'happy', action: 'point' },
     ];
-    return { title: truncate('“' + thing + '” — the part nobody tells you', 95), lines };
+    return {
+      title: truncate('Part 1 — “' + thing + '”', 95),
+      part: 1,
+      cast,
+      lines,
+    };
   }
 
   function autoSay(text) {
@@ -1071,7 +1111,7 @@
       autoSay('It picked “' + truncate(best.title || 'a video', 46) + '”. Writing the take…');
 
       const script = autoScript(best, ch);
-      const lines = script.lines.map(part => part.text);
+      const lines = script.lines.map(beat => beat.text);
       const clean = String(best.title || '').replace(/\s*[|–—].*$/, '').trim();
       const item = {
         id: uid(), kind: 'clip', idea: true, ideaText: best.title || found.topic, original: true, autoPicked: true,
@@ -1087,6 +1127,8 @@
         hook: lines[0], title: '', description: '', tags: [],
         status: 'review', scheduledAt: '', publishedAt: '', attempts: 0, lastError: '',
         story: script.lines,
+        part: script.part,
+        cast: script.cast,
         commentary: { spoken: lines, captions: [] },
         decision: { verdict: 'review', reasons: [], at: nowIso() },
       };
@@ -1107,6 +1149,17 @@
       item.decision.reasons.push('Nothing posts until you press APPROVE — then it posts by itself at its slot.');
       state.items.unshift(item);
       auto.used = auto.used.concat([best.videoId]).slice(-40);
+      // Remember this part, so the next run continues the same story.
+      const series = storySeries(ch);
+      series.cast = series.cast || { you: ch.name || 'YOU', them: best.channel || 'THEM' };
+      series.parts.push({
+        n: script.part,
+        title: item.title,
+        summary: script.part > 1 ? (lines[6] || lines[4] || lines[0]) : (lines[4] || lines[0]),
+        videoId: best.videoId,
+        at: nowIso(),
+      });
+      series.next = script.part + 1;
       save();
       render();
 
@@ -1176,6 +1229,16 @@
           <div class="actions"><a class="chip" href="${esc('https://www.youtube.com/watch?v=' + pick.videoId)}" target="_blank" rel="noopener">OPEN IT ON YOUTUBE ↗</a></div>
         </div>
       </article>`);
+    }
+    const series = storySeries(state.channel);
+    parts.push('<div class="note" style="margin-top:14px">Story so far: <b>' + esc(series.name) + '</b> — '
+      + (series.parts.length
+        ? series.parts.length + ' part' + (series.parts.length === 1 ? '' : 's') + ' made, part ' + series.next + ' is next.'
+        : 'part 1 is next.') + '</div>');
+    if (series.parts.length) {
+      parts.push('<div class="stack">' + series.parts.slice(-4).map(part => '<div class="step"><b>' + esc(String(part.n)) + '</b><span>'
+        + esc(truncate(part.summary || part.title || '', 92)) + '</span></div>').join('') + '</div>'
+        + '<div class="actions"><button class="chip" type="button" data-act="story-reset">START A NEW STORY</button></div>');
     }
     box.innerHTML = parts.join('');
   }
@@ -2103,7 +2166,9 @@
     g.textBaseline = 'top';
 
     // Names, pinned over each head in the 3D room.
-    const otherName = o.item && o.item.source && o.item.source.channel ? truncate(String(o.item.source.channel).toUpperCase(), 11) : 'THEM';
+    const otherName = o.item && o.item.cast && o.item.cast.them
+      ? truncate(String(o.item.cast.them).toUpperCase(), 11)
+      : o.item && o.item.source && o.item.source.channel ? truncate(String(o.item.source.channel).toUpperCase(), 11) : 'THEM';
     const tags = [[figures[0], 'YOU'], [figures[1], otherName]];
     g.textAlign = 'center';
     g.font = '700 ' + Math.round(w * 0.03) + 'px Inter, Arial, sans-serif';
@@ -2140,7 +2205,7 @@
     // The hook across the top, its words landing one by one.
     g.fillStyle = '#c7ff62';
     g.font = '700 ' + Math.round(w * 0.024) + 'px Inter, Arial, sans-serif';
-    g.fillText('CLIPFORGE STORY · ' + (kind === 'wide' ? 'WIDE SHOT' : kind === 'close' ? 'CLOSE UP' : kind === 'over' ? 'OVER THE SHOULDER' : kind === 'low' ? 'LOW ANGLE' : 'MEDIUM SHOT'), pad, pad);
+    g.fillText('CLIPFORGE STORY' + (o.item.part ? ' · PART ' + o.item.part : '') + ' · ' + (kind === 'wide' ? 'WIDE SHOT' : kind === 'close' ? 'CLOSE UP' : kind === 'over' ? 'OVER THE SHOULDER' : kind === 'low' ? 'LOW ANGLE' : 'MEDIUM SHOT'), pad, pad);
 
     g.fillStyle = '#f5f7fa';
     g.font = '800 ' + Math.round(w * 0.052) + 'px Inter, Arial, sans-serif';
@@ -4719,6 +4784,13 @@
       return;
     }
     if (act === 'auto-now') { autoRun(); return; }
+    if (act === 'story-reset') {
+      state.channel.auto.series = { name: state.channel.auto.topic || state.channel.name || 'Your story', next: 1, cast: null, parts: [] };
+      save();
+      renderAuto();
+      toast('A new story starts at part 1 — the old parts are left behind.');
+      return;
+    }
 
     const item = byId(id);
     if (!item) return;
