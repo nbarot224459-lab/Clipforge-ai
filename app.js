@@ -1902,15 +1902,23 @@
     return { x: cam.cx + (pDot(d, cam.right) / z) * cam.focal, y: cam.cy - (pDot(d, cam.up) / z) * cam.focal, z };
   }
 
+  const shadeCache = new Map();
   function shadeHex(hex, k) {
+    const key = String(hex) + '|' + Math.round(k * 64);
+    const hit = shadeCache.get(key);
+    if (hit) return hit;
     const n = parseInt(String(hex).replace('#', ''), 16);
     const r = Math.min(255, Math.round(((n >> 16) & 255) * k));
     const g = Math.min(255, Math.round(((n >> 8) & 255) * k));
     const b = Math.min(255, Math.round((n & 255) * k));
-    return 'rgb(' + r + ',' + g + ',' + b + ')';
+    const out = 'rgb(' + r + ',' + g + ',' + b + ')';
+    if (shadeCache.size > 6000) shadeCache.clear();
+    shadeCache.set(key, out);
+    return out;
   }
 
-  function shotFace(scene, cam, points, color, k, alpha) {
+  const SHOT_LIGHT = pNorm(p3(-0.42, 0.86, 0.52));
+  function shotFace(scene, cam, points, color, k, alpha, normal) {
     const flat = [];
     let depth = 0;
     for (const p of points) {
@@ -1919,7 +1927,26 @@
       flat.push(q);
       depth += q.z;
     }
-    scene.push({ points: flat, depth: depth / points.length, color: shadeHex(color, k), alpha: alpha == null ? 1 : alpha });
+    const middle = depth / points.length;
+    let light = k == null ? 1 : k;
+    if (normal) {
+      const n = pNorm(normal);
+      let at = p3(0, 0, 0);
+      for (const p of points) at = pAdd(at, p);
+      at = pMul(at, 1 / points.length);
+      const diff = Math.max(0, pDot(n, SHOT_LIGHT));
+      const view = pNorm(pSub(cam.eye, at));
+      const rim = Math.pow(1 - Math.abs(pDot(n, view)), 2) * 0.24;
+      light = 0.56 + diff * 0.52 + rim;
+    }
+    const level = Math.min(1.32, light);
+    scene.push({
+      points: flat,
+      depth: middle,
+      color: shadeHex(color, level),
+      edge: shadeHex(color, level * 0.58),
+      alpha: alpha == null ? 1 : alpha,
+    });
   }
 
   // One box: centre, size, and a turn round each axis (x first, then y, then z).
@@ -1933,12 +1960,19 @@
       v = rotZv(v, turn.z || 0);
       return pAdd(center, v);
     });
-    shotFace(scene, cam, [corners[3], corners[2], corners[6], corners[7]], color, 1.14);
-    shotFace(scene, cam, [corners[4], corners[5], corners[6], corners[7]], color, 1);
-    shotFace(scene, cam, [corners[0], corners[1], corners[2], corners[3]], color, 0.66);
-    shotFace(scene, cam, [corners[0], corners[3], corners[7], corners[4]], color, 0.78);
-    shotFace(scene, cam, [corners[1], corners[5], corners[6], corners[2]], color, 0.9);
-    shotFace(scene, cam, [corners[0], corners[4], corners[5], corners[1]], color, 0.54);
+    const axis = (x, y, z) => {
+      let v = p3(x, y, z);
+      v = rotXv(v, turn.x || 0);
+      v = rotYv(v, turn.y || 0);
+      v = rotZv(v, turn.z || 0);
+      return v;
+    };
+    shotFace(scene, cam, [corners[3], corners[2], corners[6], corners[7]], color, 1, 1, axis(0, 1, 0));
+    shotFace(scene, cam, [corners[4], corners[5], corners[6], corners[7]], color, 1, 1, axis(0, 0, 1));
+    shotFace(scene, cam, [corners[0], corners[1], corners[2], corners[3]], color, 1, 1, axis(0, -1, 0));
+    shotFace(scene, cam, [corners[0], corners[3], corners[7], corners[4]], color, 1, 1, axis(-1, 0, 0));
+    shotFace(scene, cam, [corners[1], corners[5], corners[6], corners[2]], color, 1, 1, axis(1, 0, 0));
+    shotFace(scene, cam, [corners[0], corners[4], corners[5], corners[1]], color, 1, 1, axis(0, 0, -1));
   }
 
   function shotEncode(scene, g, alpha) {
@@ -1951,8 +1985,8 @@
       g.globalAlpha = (face.alpha == null ? 1 : face.alpha) * (alpha == null ? 1 : alpha);
       g.fillStyle = face.color;
       g.fill();
-      g.strokeStyle = face.color;
-      g.lineWidth = 1;
+      g.strokeStyle = face.edge || face.color;
+      g.lineWidth = 1.25;
       g.stroke();
     }
     g.globalAlpha = 1;
@@ -2316,7 +2350,8 @@
     g.textAlign = 'left';
 
     if (line && o.music) {
-      g.font = '900 ' + Math.round(w * 0.088) + 'px Impact, Anton, Arial, sans-serif';
+      const size = Math.round(w * 0.088);
+      g.font = '900 ' + size + 'px Impact, Anton, Arial, sans-serif';
       const words = wrapWords(g, line, w - pad * 1.6, Math.round(w * 0.104));
       const rows = new Map();
       words.forEach((word, i) => {
@@ -2345,6 +2380,12 @@
           g.strokeText(item.word.word, 0, 0);
           g.fillStyle = now ? '#c7ff62' : '#ffffff';
           g.fillText(item.word.word, 0, 0);
+          if (now) {
+            const wordW = g.measureText(item.word.word).width;
+            const part = Math.min(1, Math.max(0, since * 8 - item.i));
+            g.fillStyle = '#c7ff62';
+            g.fillRect(0, size * 0.98, wordW * part, Math.max(3, w * 0.006));
+          }
           g.restore();
         });
       });
@@ -2438,6 +2479,12 @@
       v += Math.sin(2 * Math.PI * freq * t) * 0.12 * gate;
       v += Math.sin(2 * Math.PI * freq * 2 * t) * 0.035 * gate;
       v += Math.sin(2 * Math.PI * freq * 3 * t) * 0.012;
+      const stabAt = t % (beat * 2);
+      if (stabAt < 0.45) {
+        const x = stabAt / 0.45;
+        v += (Math.sin(2 * Math.PI * 220 * t) + 0.6 * Math.sin(2 * Math.PI * 330 * t)) * Math.exp(-6 * x) * 0.035;
+      }
+      v *= 1 - 0.16 * Math.exp(-7 * kickAt);
       data[i] = Math.max(-0.9, Math.min(0.9, v));
     }
     return buf;
@@ -2630,22 +2677,37 @@
 
   // A whole story from your own idea: sixteen beats, two characters, written
   // here so the clip runs about 55 seconds on its own.
+  // A whole story from your own idea: sixteen beats, two characters, chosen by
+  // the idea itself so two ideas do not read the same.
   function ideaScript(idea, ch) {
     const premise = truncate(String(idea || '').replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, ''), 96) || 'a normal round';
     const lesson = storyLesson(premise, String(ch.auto.topic || ''));
+    const seed = String(idea || '').split('').reduce((n, c) => (n + c.charCodeAt(0)) % 9971, 0);
+    const openings = [
+      'It started like a normal day in the game.',
+      'It started on the last round of the night.',
+      'It started with one small thing going wrong.',
+    ];
+    const middles = [
+      ['Then everything went wrong at once.', 'What did you do?', 'I panicked, and I did the first thing I could.', 'And it made it worse.', 'It made it so much worse.', 'So what saved you?'],
+      ['Then the map started to break apart.', 'What did you do?', 'I tried the thing they say never works.', 'And it made it worse.', 'It made it so much worse.', 'So what saved you?'],
+      ['Then the thing I feared most happened.', 'What did you do?', 'I froze, and I lost the round.', 'And it made it worse.', 'It made it so much worse.', 'So what saved you?'],
+    ];
+    const open = openings[seed % openings.length];
+    const middle = middles[seed % middles.length];
     const lines = [
       { who: 'you', text: 'This is a Roblox story: ' + premise + '.', emotion: 'surprised', action: 'enter' },
       { who: 'them', text: 'That is not how it happened.', emotion: 'neutral' },
       { who: 'you', text: 'It is exactly how it happened.', emotion: 'happy' },
       { who: 'them', text: 'Then show me. Start at the beginning.', emotion: 'surprised' },
-      { who: 'you', text: 'It started like a normal day in the game.', emotion: 'neutral' },
-      { who: 'them', text: 'Normal days never stay normal.', emotion: 'worried' },
-      { who: 'you', text: 'Then everything went wrong at once.', emotion: 'worried', action: 'step' },
-      { who: 'them', text: 'What did you do?', emotion: 'surprised' },
-      { who: 'you', text: 'I panicked, and I did the first thing I could.', emotion: 'worried' },
-      { who: 'them', text: 'And it made it worse.', emotion: 'neutral' },
-      { who: 'you', text: 'It made it so much worse.', emotion: 'sad' },
-      { who: 'them', text: 'So what saved you?', emotion: 'neutral' },
+      { who: 'you', text: open, emotion: 'neutral' },
+      { who: 'them', text: 'Nothing stays quiet for long.', emotion: 'worried' },
+      { who: 'you', text: middle[0], emotion: 'worried', action: 'step' },
+      { who: 'them', text: middle[1], emotion: 'surprised' },
+      { who: 'you', text: middle[2], emotion: 'worried' },
+      { who: 'them', text: middle[3], emotion: 'neutral' },
+      { who: 'you', text: middle[4], emotion: 'sad' },
+      { who: 'them', text: middle[5], emotion: 'neutral' },
       { who: 'you', text: lesson, emotion: 'happy', action: 'gesture' },
       { who: 'them', text: 'That actually works?', emotion: 'surprised' },
       { who: 'you', text: 'Every time. I tested it twice.', emotion: 'happy' },
