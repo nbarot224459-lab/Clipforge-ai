@@ -1012,7 +1012,7 @@
     const series = storySeries(ch);
     const part = series.next;
     const previous = series.parts[series.parts.length - 1] || null;
-    const cast = series.cast || { them: String((pick && pick.channel) || '').trim() || 'THEM' };
+    const cast = series.cast || { you: 'NOOB', them: 'GUEST' };
     const clean = String((pick && pick.title) || '').replace(/\s*[|–—].*$/, '').replace(/[“”"]/g, '').replace(/#\w+/g, '').trim();
     const topic = String(ch.auto.topic || '').trim();
     const thing = truncate(clean || topic || 'this', 58);
@@ -1068,20 +1068,9 @@
   // The media: our own renderer — the AI voice over animated frames, recorded
   // here in the browser. Nothing is bought and no engine is called.
   async function autoMakeMedia(item, best, lines, ch) {
-    autoSay('Making the AI voice — the first video downloads the voice once…');
-    const lib = await loadAi();
-    if (!lib) throw new Error('the AI voice could not load — open the hosted link with a network');
-    const voiceId = aiVoiceId();
-    const wavs = [];
-    for (let i = 0; i < lines.length; i++) {
-      autoSay('Writing the AI voice ' + (i + 1) + ' of ' + lines.length + '…');
-      wavs.push(await lib.predict({ text: lines[i], voiceId }, p => {
-        if (p && p.total) autoSay('Downloading the voice model once — ' + Math.round((p.loaded / p.total) * 100) + '%.');
-      }));
-    }
-    autoSay('Rendering the video — keep this screen open…');
-    const made = await aiRecord(item, wavs);
-    item.aiClip = { voiceId, bytes: made.blob.size, madeAt: nowIso(), stored: await clipSave(item.id, made.blob) };
+    autoSay('Rendering the story with a beat — the text tells it, no robot voice…');
+    const made = await aiRecord(item, []);
+    item.aiClip = { voiceId: '', bytes: made.blob.size, madeAt: nowIso(), stored: await clipSave(item.id, made.blob) };
     return { url: made.url, blob: made.blob };
   }
 
@@ -1151,7 +1140,7 @@
       auto.used = auto.used.concat([best.videoId]).slice(-40);
       // Remember this part, so the next run continues the same story.
       const series = storySeries(ch);
-      series.cast = series.cast || { you: ch.name || 'YOU', them: best.channel || 'THEM' };
+      series.cast = series.cast || { you: 'NOOB', them: 'GUEST' };
       series.parts.push({
         n: script.part,
         title: item.title,
@@ -2168,8 +2157,8 @@
     // Names, pinned over each head in the 3D room.
     const otherName = o.item && o.item.cast && o.item.cast.them
       ? truncate(String(o.item.cast.them).toUpperCase(), 11)
-      : o.item && o.item.source && o.item.source.channel ? truncate(String(o.item.source.channel).toUpperCase(), 11) : 'THEM';
-    const tags = [[figures[0], 'YOU'], [figures[1], otherName]];
+      : 'GUEST';
+    const tags = [[figures[0], 'NOOB'], [figures[1], otherName]];
     g.textAlign = 'center';
     g.font = '700 ' + Math.round(w * 0.03) + 'px Inter, Arial, sans-serif';
     for (const pair of tags) {
@@ -2183,8 +2172,36 @@
     }
     g.textAlign = 'left';
 
-    // The line lands in a speech bubble, typed as the voice says it.
-    if (line) {
+    // The line lands in big white captions with a black edge, landing word by
+    // word — the way the reels carry the story over the beat.
+    if (line && o.music) {
+      g.font = '900 ' + Math.round(w * 0.082) + 'px Impact, Anton, Arial, sans-serif';
+      const words = wrapWords(g, line, w - pad * 1.8, Math.round(w * 0.098));
+      const rows = new Map();
+      words.forEach((word, i) => {
+        if (!rows.has(word.y)) rows.set(word.y, []);
+        rows.get(word.y).push({ word, i });
+      });
+      g.lineJoin = 'round';
+      g.lineWidth = Math.max(6, w * 0.014);
+      rows.forEach(row => {
+        const last = row[row.length - 1];
+        const rowW = last.word.x + g.measureText(last.word.word).width;
+        const left = (w - rowW) / 2;
+        row.forEach(item => {
+          if (item.i > Math.floor(since * 8)) return;
+          const pop = Math.max(0, 1 - (since * 8 - item.i));
+          g.save();
+          g.translate(left + item.word.x, h * 0.09 + item.word.y);
+          g.scale(1 + pop * 0.3, 1 + pop * 0.3);
+          g.strokeStyle = 'rgba(8,11,16,0.95)';
+          g.strokeText(item.word.word, 0, 0);
+          g.fillStyle = '#ffffff';
+          g.fillText(item.word.word, 0, 0);
+          g.restore();
+        });
+      });
+    } else if (line) {
       g.font = '700 ' + Math.round(w * 0.036) + 'px Inter, Arial, sans-serif';
       const typed = line.slice(0, Math.max(0, Math.floor(since * 26)));
       const words = wrapWords(g, typed || ' ', w * 0.64, Math.round(w * 0.048));
@@ -2232,20 +2249,58 @@
     g.fillRect(pad, barY, (w - pad * 2) * Math.min(1, t / Math.max(1, o.total)), 6);
   }
 
+  // The beat for the story: a kick, a hat and a bass line, made in the browser.
+  function musicTrack(ctx, seconds, bpm) {
+    const rate = ctx.sampleRate || 44100;
+    const len = Math.max(1, Math.ceil(rate * Math.max(1, seconds)));
+    const buf = ctx.createBuffer(1, len, rate);
+    const data = buf.getChannelData(0);
+    const beat = 60 / (bpm || 96);
+    const step = beat / 2;
+    for (let i = 0; i < len; i++) {
+      const t = i / rate;
+      let v = 0;
+      const kickAt = t % beat;
+      if (kickAt < 0.18) {
+        const x = kickAt / 0.18;
+        v += Math.sin(2 * Math.PI * (115 - 85 * x) * t) * Math.exp(-13 * x) * 0.55;
+      }
+      const hatAt = (t + step) % beat;
+      if (hatAt < 0.05) v += (Math.random() * 2 - 1) * Math.exp(-75 * hatAt) * 0.13;
+      const notes = [0, 0, 3, 5];
+      const note = notes[Math.floor(t / step) % notes.length];
+      const freq = 55 * Math.pow(2, note / 12);
+      v += Math.sin(2 * Math.PI * freq * t) * 0.12 * (0.65 + 0.35 * Math.sin(t * 2));
+      v += Math.sin(2 * Math.PI * freq * 2 * t) * 0.04;
+      data[i] = Math.max(-1, Math.min(1, v));
+    }
+    return buf;
+  }
+
   async function aiRecord(item, wavs) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) throw new Error('This browser cannot mix the AI voice.');
     const ctx = new Ctx();
     if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (err) { /* ignore */ } }
+    const music = !wavs || !wavs.length;
     const buffers = [];
-    for (let i = 0; i < wavs.length; i++) {
-      const data = await wavs[i].arrayBuffer();
-      buffers.push(await ctx.decodeAudioData(data));
+    if (!music) {
+      for (let i = 0; i < wavs.length; i++) {
+        const data = await wavs[i].arrayBuffer();
+        buffers.push(await ctx.decodeAudioData(data));
+      }
     }
-    let at = ctx.currentTime + 0.5;
-    const starts = [];
-    buffers.forEach(buf => { starts.push(at); at += buf.duration + 0.35; });
-    const total = Math.max(4, at - ctx.currentTime + 0.4);
+    let starts = [];
+    let total = 0;
+    if (music) {
+      const beats = (item.story && item.story.length) ? item.story : item.commentary.spoken.map(text => ({ text }));
+      starts = beats.map((_, i) => 1 + i * 2.6);
+      total = 1.2 + beats.length * 2.6 + 0.8;
+    } else {
+      let at = ctx.currentTime + 0.5;
+      buffers.forEach(buf => { starts.push(at); at += buf.duration + 0.35; });
+      total = Math.max(4, at - ctx.currentTime + 0.4);
+    }
 
     const format = item.format === '16:9' ? '16:9' : item.format === '1:1' ? '1:1' : '9:16';
     const size = renderSize(format, clipQuality());
@@ -2257,12 +2312,19 @@
     const g = canvas.getContext('2d');
 
     const dest = ctx.createMediaStreamDestination();
-    buffers.forEach((buf, i) => {
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.connect(dest);
-      src.start(starts[i]);
-    });
+    if (music) {
+      const track = ctx.createBufferSource();
+      track.buffer = musicTrack(ctx, total + 1, 96);
+      track.connect(dest);
+      track.start(ctx.currentTime + 0.15);
+    } else {
+      buffers.forEach((buf, i) => {
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(dest);
+        src.start(starts[i]);
+      });
+    }
     // Sound effects, made here: a whoosh into every cut, a hit on the last line.
     const sfx = (kind) => {
       const rate = ctx.sampleRate;
@@ -2312,7 +2374,7 @@
     await new Promise(resolve => {
       const frame = () => {
         const t = (Date.now() - began) / 1000;
-        drawAiFrame(g, { w, h, t, total, title: item.title, item, starts, spoken: item.commentary.spoken, story: item.story || null });
+        drawAiFrame(g, { w, h, t, total, title: item.title, item, starts, spoken: item.commentary.spoken, story: item.story || null, music });
         if (t >= total) { resolve(); return; }
         requestAnimationFrame(frame);
       };
